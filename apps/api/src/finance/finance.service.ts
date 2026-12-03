@@ -999,7 +999,7 @@ export class FinanceService {
       const before = this.expenseApprovalRequired(organization.settings);
       const [updated] = await transaction.$queryRaw<Array<{ settings: Prisma.JsonValue }>>`
         UPDATE organizations
-           SET settings = COALESCE(settings, '{}'::jsonb) || jsonb_build_object('expenseApprovalRequired', ${required}),
+           SET settings = COALESCE(settings, '{}'::jsonb) || jsonb_build_object('expenseApprovalRequired', ${required}::boolean),
                updated_at = CURRENT_TIMESTAMP
          WHERE id = ${actor.organizationId}::uuid
          RETURNING settings`;
@@ -1466,8 +1466,10 @@ export class FinanceService {
 
   async listPayments(
     actor: AuthenticatedActor,
-    input: import('./finance.schemas').FinanceListQuery,
+    input: import('./finance.schemas').PaymentListQuery,
   ) {
+    const end = input.to ? new Date(input.to) : undefined;
+    end?.setUTCDate(end.getUTCDate() + 1);
     const where = {
       organizationId: actor.organizationId,
       ...(actor.clientId
@@ -1475,7 +1477,11 @@ export class FinanceService {
         : input.clientId
           ? { clientId: input.clientId }
           : {}),
-      ...(input.status ? { status: input.status as Prisma.PaymentWhereInput['status'] } : {}),
+      status: input.status,
+      paidAt: {
+        gte: input.from ? new Date(input.from) : undefined,
+        lt: end,
+      },
     };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.payment.findMany({

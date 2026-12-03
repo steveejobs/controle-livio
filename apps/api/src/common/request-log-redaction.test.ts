@@ -26,12 +26,18 @@ describe('request log redaction', () => {
         url: `/v1/public/signatures/${token}`,
         params: { path: ['public', 'signatures', token, 'sign'] },
         query: { token },
-        headers: { authorization: 'Bearer synthetic-auth-token' },
+        headers: {
+          authorization: 'Bearer synthetic-auth-token',
+          'x-livio-signature': 'synthetic-cron-signature',
+          'x-vercel-protection-bypass': 'synthetic-protection-token',
+        },
       },
     });
 
     expect(output.join('')).not.toContain(token);
     expect(output.join('')).not.toContain('synthetic-auth-token');
+    expect(output.join('')).not.toContain('synthetic-cron-signature');
+    expect(output.join('')).not.toContain('synthetic-protection-token');
     expect(output.join('')).toContain('[REDACTED]');
   });
 });

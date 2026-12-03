@@ -5,6 +5,7 @@ import type { AuthenticatedActor } from '@livio/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { PushNotificationsService } from './push-notifications.service';
 import { dueAccessAlertTime } from './access-alert-schedule';
+import { extendRecurringHearingReminders } from './recurring-hearing-reminders';
 
 type FinancialAlertRow = {
   installment_id: string;
@@ -532,6 +533,7 @@ export class NotificationsService {
 
   async reconcileHearingReminders(actor?: AuthenticatedActor) {
     const now = new Date();
+    await extendRecurringHearingReminders(this.prisma, now, actor);
     const due = await this.prisma.notification.findMany({
       where: {
         channel: 'IN_APP',
@@ -541,12 +543,17 @@ export class NotificationsService {
         ...(actor ? { organizationId: actor.organizationId, userId: actor.userId } : {}),
         organization: { status: 'ACTIVE' },
       },
-      select: { id: true, organizationId: true, userId: true },
+      select: { id: true, organizationId: true, userId: true, metadata: true },
       orderBy: { scheduledAt: 'asc' },
       take: 500,
     });
     const claimed: typeof due = [];
     for (const reminder of due) {
+      const metadata = jsonRecord(reminder.metadata);
+      const startsAt = typeof metadata.startsAt === 'string' ? Date.parse(metadata.startsAt) : NaN;
+      const expired =
+        typeof metadata.originalStartsAt === 'string' &&
+        (!Number.isFinite(startsAt) || startsAt <= now.getTime());
       const result = await this.prisma.notification.updateMany({
         where: {
           id: reminder.id,
@@ -555,9 +562,9 @@ export class NotificationsService {
           status: 'PENDING',
           scheduledAt: { lte: now },
         },
-        data: { status: 'SENT', sentAt: now },
+        data: expired ? { status: 'FAILED' } : { status: 'SENT', sentAt: now },
       });
-      if (result.count) claimed.push(reminder);
+      if (result.count && !expired) claimed.push(reminder);
     }
 
     const recipients = new Map<string, { organizationId: string; userId: string }>();

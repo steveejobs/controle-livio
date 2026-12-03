@@ -138,7 +138,18 @@ for (const width of [360, 390, 768, 1440]) {
         };
       else if (path === '/v1/clients' && method === 'GET')
         result = { items: client ? [client] : [], total: client ? 1 : 0 };
-      else if (path === '/v1/clients' && method === 'POST') {
+      else if (path === '/v1/documents/identification-scan' && method === 'POST') {
+        requests.push({ method, path, body: null });
+        if (r.postDataBuffer()?.includes(Buffer.from('filename="corrupt.png"'))) {
+          await route.fulfill({
+            status: 422,
+            json: { message: 'A imagem foi recusada na varredura.' },
+          });
+        } else {
+          await route.fulfill({ status: 204 });
+        }
+        return;
+      } else if (path === '/v1/clients' && method === 'POST') {
         client = {
           id: 'synthetic-client',
           ...body,
@@ -230,10 +241,10 @@ for (const width of [360, 390, 768, 1440]) {
       mimeType: 'image/png',
       buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]),
     });
+    const ocrBeforeRejectedFile = await syntheticOcrObservations(page);
     await form.getByRole('button', { name: 'Ler dados do documento' }).click();
-    await expect(form.getByRole('alert')).toContainText('Não foi possível ler a imagem', {
-      timeout: 30000,
-    });
+    await expect(form.getByRole('alert')).toContainText('A imagem foi recusada na varredura.');
+    expect(await syntheticOcrObservations(page)).toEqual(ocrBeforeRejectedFile);
     await form
       .getByLabel('Escolher foto do documento')
       .setInputFiles({ name: 'synthetic.png', mimeType: 'image/png', buffer: png });

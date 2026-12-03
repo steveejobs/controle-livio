@@ -2,6 +2,7 @@ import { versionUploadIdentity } from './version-upload-identity';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -38,6 +39,11 @@ export interface PreparedDocument {
   storageKey: string;
   ticket: UploadTicket;
 }
+
+type PreparedVersion = Pick<
+  PreparedDocument,
+  'actor' | 'documentId' | 'file' | 'storageKey' | 'ticket'
+>;
 
 const allowedMimeTypes = new Set([
   'application/pdf',
@@ -128,11 +134,7 @@ export class DocumentsService {
     if (input.category === 'CONTRATO_HONORARIOS' && !contract)
       throw new NotFoundException('Contrato não encontrado para este cliente');
 
-    const office =
-      input.category === 'HIPOSSUFICIENCIA'
-        ? undefined
-        : await this.documentSettings.forGeneration(actor.organizationId);
-    const template = await this.documentSettings.templateForGeneration(
+    const { office, template } = await this.documentSettings.forGeneration(
       actor.organizationId,
       input.category,
     );
@@ -185,38 +187,98 @@ export class DocumentsService {
       ...(contract?.matterId ? { matterId: contract.matterId } : {}),
     };
 
+    const generatedDocumentScope: Prisma.DocumentWhereInput = {
+      organizationId: actor.organizationId,
+      clientId: client.id,
+      category: input.category,
+      title: { startsWith: 'Gerado automaticamente ·' },
+      signedFromRequests: { none: {} },
+      deletedAt: null,
+      contractId: contract?.id ?? null,
+    };
     const existing = await this.prisma.document.findFirst({
-      where: {
-        organizationId: actor.organizationId,
-        clientId: client.id,
-        category: input.category,
-        title: { startsWith: 'Gerado automaticamente ·' },
-        deletedAt: null,
-        contractId: contract?.id ?? null,
-      },
+      where: generatedDocumentScope,
       orderBy: { updatedAt: 'desc' },
       select: { id: true },
     });
-    if (existing) {
-      await this.addVersion(actor, existing.id, file);
-      await this.addVersion(actor, existing.id, {
-        ...file,
-        originalname: this.safeName(`${titleByCategory[input.category]}-${client.displayName}.pdf`),
-        mimetype: 'application/pdf',
-        size: pdfBuffer.length,
-        buffer: pdfBuffer,
-      });
-      return this.getDocument(actor, existing.id);
-    }
-    const created = await this.create(actor, metadata, file, 'DRAFT');
-    await this.addVersion(actor, created.id, {
+    const pdfFile = {
       ...file,
       originalname: this.safeName(`${titleByCategory[input.category]}-${client.displayName}.pdf`),
       mimetype: 'application/pdf',
       size: pdfBuffer.length,
       buffer: pdfBuffer,
-    });
-    return this.getDocument(actor, created.id);
+    };
+    const documentId = existing?.id ?? randomUUID();
+    // Overlap preparation of the independent objects while sending scans to the gateway in order.
+    let finishDocxScan!: (result: { passed: true } | { passed: false; error: unknown }) => void;
+    const docxScan = new Promise<{ passed: true } | { passed: false; error: unknown }>(
+      (resolve) => {
+        finishDocxScan = resolve;
+      },
+    );
+    const scanDocx = async () => {
+      await this.assertUploadScannable(actor, file, existing?.id);
+      finishDocxScan({ passed: true });
+    };
+    const scanPdf = async () => {
+      const docxInspection = await docxScan;
+      if (!docxInspection.passed) throw docxInspection.error;
+      await this.assertUploadScannable(actor, pdfFile, documentId);
+    };
+    const docxPreparation: Promise<{ document?: PreparedDocument; version?: PreparedVersion }> =
+      existing
+        ? this.prepareVersion(actor, documentId, file, scanDocx).then((version) => ({ version }))
+        : this.prepareCreate(actor, metadata, file, 'DRAFT', { documentId, scan: scanDocx }).then(
+            (document) => ({ document }),
+          );
+
+    // Both branches must finish before attachment or compensation can use their tickets.
+    const [docx, pdf] = await Promise.allSettled([
+      docxPreparation.catch((error: unknown) => {
+        finishDocxScan({ passed: false, error });
+        throw error;
+      }),
+      this.prepareVersion(actor, documentId, pdfFile, scanPdf),
+    ]);
+    const prepared = docx.status === 'fulfilled' ? docx.value.document : undefined;
+    const versions: PreparedVersion[] = [];
+    if (docx.status === 'fulfilled' && docx.value.version) versions.push(docx.value.version);
+    if (pdf.status === 'fulfilled') versions.push(pdf.value);
+    try {
+      if (docx.status === 'rejected') throw docx.reason;
+      if (pdf.status === 'rejected') throw pdf.reason;
+      await this.prisma.$transaction(
+        async (transaction) => {
+          if (prepared) {
+            const concurrentDocument = await transaction.document.findFirst({
+              where: generatedDocumentScope,
+              select: { id: true },
+            });
+            if (concurrentDocument)
+              throw new ConflictException(
+                'O documento foi emitido em outra sessão. Atualize a ficha antes de gerar outra versão.',
+              );
+            await this.attachPrepared(transaction, prepared);
+          }
+          for (const version of versions) await this.attachPreparedVersion(transaction, version);
+        },
+        {
+          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+          maxWait: 10_000,
+          timeout: 15_000,
+        },
+      );
+    } catch (error) {
+      const tickets = versions.map(({ ticket }) => ticket);
+      if (prepared) tickets.push(prepared.ticket);
+      const compensation = await Promise.allSettled(
+        tickets.map((ticket) => this.recovery.compensate(ticket, error)),
+      );
+      const pending = compensation.find((result) => result.status === 'rejected');
+      if (pending) throw pending.reason;
+      throw error;
+    }
+    return this.getDocument(actor, documentId);
   }
 
   async prepareCreate(
@@ -224,10 +286,11 @@ export class DocumentsService {
     metadata: DocumentMetadataInput,
     file: Express.Multer.File,
     status: 'ACTIVE' | 'DRAFT' = 'ACTIVE',
+    preparation: { documentId?: string; scan?: () => Promise<void> } = {},
   ): Promise<PreparedDocument> {
     this.validateFile(file);
     await this.assertLinks(actor.organizationId, metadata);
-    const documentId = randomUUID();
+    const documentId = preparation.documentId ?? randomUUID();
     const storageKey = `organizations/${actor.organizationId}/documents/${documentId}/${randomUUID()}-${this.safeName(file.originalname)}`;
     const ticket = await this.recovery.plan({
       organizationId: actor.organizationId,
@@ -241,8 +304,11 @@ export class DocumentsService {
       idempotencyKey: 'DOCUMENT:' + documentId,
     });
     try {
-      await this.recovery.store(ticket, file.buffer, file.mimetype, () =>
-        this.assertUploadScannable(actor, file),
+      await this.recovery.store(
+        ticket,
+        file.buffer,
+        file.mimetype,
+        preparation.scan ?? (() => this.assertUploadScannable(actor, file)),
       );
     } catch (error) {
       await this.recovery.compensate(ticket, error);
@@ -320,6 +386,26 @@ export class DocumentsService {
   async addVersion(actor: AuthenticatedActor, documentId: string, file: Express.Multer.File) {
     this.validateFile(file);
     await this.getDocument(actor, documentId);
+    const prepared = await this.prepareVersion(actor, documentId, file);
+    try {
+      const version = await this.prisma.$transaction(
+        (transaction) => this.attachPreparedVersion(transaction, prepared),
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+      return this.serializeVersion(version);
+    } catch (error) {
+      await this.recovery.compensate(prepared.ticket, error);
+      throw error;
+    }
+  }
+
+  private async prepareVersion(
+    actor: AuthenticatedActor,
+    documentId: string,
+    file: Express.Multer.File,
+    scan = () => this.assertUploadScannable(actor, file, documentId),
+  ): Promise<PreparedVersion> {
+    this.validateFile(file);
     const storageKey = `organizations/${actor.organizationId}/documents/${documentId}/${randomUUID()}-${this.safeName(file.originalname)}`;
     const ticket = await this.recovery.plan({
       organizationId: actor.organizationId,
@@ -333,63 +419,63 @@ export class DocumentsService {
       idempotencyKey: versionUploadIdentity(actor.organizationId, documentId, storageKey),
     });
     try {
-      await this.recovery.store(ticket, file.buffer, file.mimetype, () =>
-        this.assertUploadScannable(actor, file, documentId),
-      );
-      const version = await this.prisma.$transaction(
-        async (transaction) => {
-          await this.recovery.lockForAttachment(transaction, ticket);
-          await transaction.$queryRaw`SELECT id FROM documents WHERE id = ${documentId}::uuid AND organization_id = ${actor.organizationId}::uuid FOR UPDATE`;
-          const document = await transaction.document.findFirst({
-            where: { id: documentId, organizationId: actor.organizationId, deletedAt: null },
-          });
-          if (!document) throw new NotFoundException('Documento não encontrado');
-          const nextVersion = document.currentVersion + 1;
-          const created = await transaction.documentVersion.create({
-            data: {
-              organizationId: actor.organizationId,
-              documentId,
-              version: nextVersion,
-              storageKey,
-              fileName: this.safeName(file.originalname),
-              mimeType: file.mimetype,
-              sizeBytes: BigInt(file.size),
-              sha256: this.digest(file.buffer),
-              uploadedById: actor.userId,
-            },
-          });
-          await transaction.document.update({
-            where: { id: documentId },
-            data: { currentVersion: nextVersion },
-          });
-          const revokedRequests = await transaction.documentSigningRequest.updateMany({
-            where: { organizationId: actor.organizationId, documentId, status: 'PENDING' },
-            data: { status: 'REVOKED', revokedAt: new Date() },
-          });
-          await this.audit.record(transaction, {
-            organizationId: actor.organizationId,
-            actorUserId: actor.userId,
-            actorSessionId: actor.sessionId,
-            action: 'UPDATE',
-            resource: 'document',
-            resourceId: documentId,
-            before: { currentVersion: document.currentVersion },
-            after: {
-              currentVersion: nextVersion,
-              sha256: created.sha256,
-              revokedSignatureLinks: revokedRequests.count,
-            },
-          });
-          await this.recovery.complete(transaction, ticket);
-          return created;
-        },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-      );
-      return this.serializeVersion(version);
+      await this.recovery.store(ticket, file.buffer, file.mimetype, scan);
     } catch (error) {
       await this.recovery.compensate(ticket, error);
       throw error;
     }
+    return { actor, documentId, file, storageKey, ticket };
+  }
+
+  private async attachPreparedVersion(
+    transaction: Prisma.TransactionClient,
+    prepared: PreparedVersion,
+  ) {
+    const { actor, documentId, file, storageKey, ticket } = prepared;
+    await this.recovery.lockForAttachment(transaction, ticket);
+    await transaction.$queryRaw`SELECT id FROM documents WHERE id = ${documentId}::uuid AND organization_id = ${actor.organizationId}::uuid FOR UPDATE`;
+    const document = await transaction.document.findFirst({
+      where: { id: documentId, organizationId: actor.organizationId, deletedAt: null },
+    });
+    if (!document) throw new NotFoundException('Documento não encontrado');
+    const nextVersion = document.currentVersion + 1;
+    const created = await transaction.documentVersion.create({
+      data: {
+        organizationId: actor.organizationId,
+        documentId,
+        version: nextVersion,
+        storageKey,
+        fileName: this.safeName(file.originalname),
+        mimeType: file.mimetype,
+        sizeBytes: BigInt(file.size),
+        sha256: this.digest(file.buffer),
+        uploadedById: actor.userId,
+      },
+    });
+    await transaction.document.update({
+      where: { id: documentId },
+      data: { currentVersion: nextVersion },
+    });
+    const revokedRequests = await transaction.documentSigningRequest.updateMany({
+      where: { organizationId: actor.organizationId, documentId, status: 'PENDING' },
+      data: { status: 'REVOKED', revokedAt: new Date() },
+    });
+    await this.audit.record(transaction, {
+      organizationId: actor.organizationId,
+      actorUserId: actor.userId,
+      actorSessionId: actor.sessionId,
+      action: 'UPDATE',
+      resource: 'document',
+      resourceId: documentId,
+      before: { currentVersion: document.currentVersion },
+      after: {
+        currentVersion: nextVersion,
+        sha256: created.sha256,
+        revokedSignatureLinks: revokedRequests.count,
+      },
+    });
+    await this.recovery.complete(transaction, ticket);
+    return created;
   }
 
   private async assertUploadScannable(
@@ -496,6 +582,15 @@ export class DocumentsService {
       expiresInSeconds: 300,
       version: version.version,
     };
+  }
+
+  async scanIdentification(actor: AuthenticatedActor, file?: Express.Multer.File) {
+    if (actor.clientId)
+      throw new ForbiddenException('A leitura de identificação é restrita à equipe.');
+    this.validateFile(file);
+    if (file.mimetype !== 'image/jpeg' && file.mimetype !== 'image/png')
+      throw new BadRequestException('Use uma imagem JPG ou PNG para ler a identificação.');
+    await this.assertUploadScannable(actor, file);
   }
 
   validateFile(file: Express.Multer.File | undefined): asserts file is Express.Multer.File {

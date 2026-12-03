@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -18,6 +18,8 @@ import { AFRelationship, PDFDocument, StandardFonts } from 'pdf-lib';
 import { addMonths, formatDate } from '../../features/shared/format';
 
 const apiBase = process.env.NEXT_PUBLIC_API_URL ?? 'http://127.0.0.1:3001/v1';
+const executionPlatform = process.env.GITHUB_ACTIONS === 'true' ? 'GitHub Actions' : 'Local';
+const navigationEnvironment = `${executionPlatform} (${process.platform}); local Supabase Auth/PostgreSQL/Storage; no API mocks`;
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? 'http://127.0.0.1:54321';
 const supabaseAuthCookieName = `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`;
 const storageBucket = 'legal-documents';
@@ -36,6 +38,7 @@ const formViewports = [
 ] as const;
 const lawyerUserA = 'a1000000-0000-4000-8000-000000000002';
 const financeUserA = 'a1000000-0000-4000-8000-000000000004';
+const adminUserB = 'b1000000-0000-4000-8000-000000000001';
 const apiOrigin = new URL(apiBase).origin;
 const loopbackHosts = new Set(['127.0.0.1', 'localhost', '::1']);
 const externalHostsBlocked = new WeakMap<BrowserContext, Set<string>>();
@@ -427,6 +430,15 @@ async function formWithSubmitButton(page: Page, buttonName: string) {
   await expect(form, `form containing submit button: ${buttonName}`).toHaveCount(1);
   await expect(form).toBeVisible();
   await expect(form.getByRole('button', { name: buttonName, exact: true })).toHaveCount(1);
+  return form;
+}
+
+async function manualPaymentForm(page: Page) {
+  const form = page
+    .getByRole('textbox', { name: 'Referência do pagamento', exact: true })
+    .locator('xpath=ancestor::form');
+  await expect(form).toHaveCount(1);
+  await expect(form).toBeVisible();
   return form;
 }
 
@@ -1501,7 +1513,7 @@ test('autenticação real, navegação, carregamento sob demanda e compartilhame
       await traffic.waitForQuiet();
 
       const metrics = {
-        environment: 'GitHub-hosted Linux; local Supabase Auth/PostgreSQL/Storage; no API mocks',
+        environment: navigationEnvironment,
         generatedAt: new Date().toISOString(),
         navigation: traffic.toJSON(),
         financialLazyLoad: {
@@ -1531,7 +1543,7 @@ test('autenticação real, navegação, carregamento sob demanda e compartilhame
       if (!metricsSaved)
         traffic.save(
           {
-            environment: 'GitHub-hosted Linux; local Supabase; no API mocks',
+            environment: navigationEnvironment,
             partial: true,
             navigation: traffic.toJSON(),
           },
@@ -1541,7 +1553,7 @@ test('autenticação real, navegação, carregamento sob demanda e compartilhame
     }
   }
   writeQaArtifact('browser-navigation-metrics.json', {
-    environment: 'GitHub-hosted Linux; local Supabase Auth/PostgreSQL/Storage; no API mocks',
+    environment: navigationEnvironment,
     viewports: metricsByViewport,
     membershipBurst: mobileMembershipBurst,
   });
@@ -1641,6 +1653,19 @@ test('navegação repetida em duas sessões e organizações distintas', async (
   writeQaArtifact('two-session-navigation-metrics.json', { viewports: metricsByViewport });
 });
 
+function syntheticCpf() {
+  const digits = String(randomInt(100_000_000, 200_000_000));
+  const checkDigit = (value: string) => {
+    const sum = [...value].reduce(
+      (total, digit, index) => total + Number(digit) * (value.length + 1 - index),
+      0,
+    );
+    return ((sum * 10) % 11) % 10;
+  };
+  const first = `${digits}${checkDigit(digits)}`;
+  return `${first}${checkDigit(first)}`;
+}
+
 test('jornada 1: cliente, processo, responsável e atualização de status', async ({ browser }) => {
   test.setTimeout(240_000);
   for (const viewport of formViewports) {
@@ -1650,9 +1675,16 @@ test('jornada 1: cliente, processo, responsável e atualização de status', asy
       await login(page, 'qa-client-process.aurora@example.test');
       const suffix = randomUUID().slice(0, 8);
       const clientName = `Cliente QA ${suffix}`;
+      const cpf = syntheticCpf();
+      const missingName = await browserApi(page, '/clients', {
+        method: 'POST',
+        body: { type: 'PERSON', taxId: cpf },
+      });
+      assertStatus(missingName, 400, 'PF requires a name');
       await navigateTo(page, 'Clientes');
       await page.getByRole('button', { name: 'Novo cliente', exact: true }).click();
       await page.getByLabel('Nome completo', { exact: true }).fill(clientName);
+      await page.getByLabel('CPF', { exact: true }).fill(cpf);
       await page.getByLabel('E-mail', { exact: true }).fill('cliente-' + suffix + '@example.test');
       markWorkflowStage(page, 'journey-1-client-process-lawyer', 'client-form-ready');
       await screenshotEvidence(page, `journey-1-client-form-ready-${viewport.width}`);
@@ -1668,15 +1700,24 @@ test('jornada 1: cliente, processo, responsável e atualização de status', asy
         type: 'PERSON',
         displayName: clientName,
       });
+      expect(String(client.request().postDataJSON().taxId).replace(/\D/g, '')).toBe(cpf);
       const createdClient = (await client.json()) as { id: string; displayName: string };
       expect(createdClient.displayName).toBe(clientName);
       await expect(page.getByText(clientName, { exact: true }).first()).toBeVisible();
       const persistedClient = await browserApi(page, `/clients/${createdClient.id}`);
       assertStatus(persistedClient, 200, 'read client created by the UI form');
-      expect(bodyAs<{ id: string; displayName: string }>(persistedClient)).toMatchObject({
+      expect(
+        bodyAs<{ id: string; displayName: string; taxIdNormalized: string }>(persistedClient),
+      ).toMatchObject({
         id: createdClient.id,
         displayName: clientName,
+        taxIdNormalized: cpf,
       });
+      const duplicateClient = await browserApi(page, '/clients', {
+        method: 'POST',
+        body: { type: 'PERSON', displayName: `Duplicado ${clientName}`, taxId: cpf },
+      });
+      assertStatus(duplicateClient, 409, 'reject a second PF with the same CPF');
       confirmPersistence(page, 'create-client');
 
       const reference = `QA-${suffix}`;
@@ -1759,6 +1800,17 @@ test('jornada 1: cliente, processo, responsável e atualização de status', asy
         reference,
         title: matterTitle,
       });
+      const foreignLawyer = await browserApi(page, '/matters', {
+        method: 'POST',
+        body: {
+          clientId: matterClientId,
+          pipelineId,
+          responsibleLawyerId: adminUserB,
+          reference: `${reference}-OUT`,
+          title: `${matterTitle} externo`,
+        },
+      });
+      assertStatus(foreignLawyer, 404, 'refuse a responsible user from another office');
       confirmPersistence(page, 'create-matter');
 
       await page.reload({ waitUntil: 'domcontentloaded', timeout: 20_000 });
@@ -1847,8 +1899,23 @@ test('jornada 2: contrato, parcelas, saldo parcial, quitação e idempotência',
     const context = await browser.newContext({ viewport });
     const page = await context.newPage();
     try {
-      await login(page, 'qa-finance.aurora@example.test');
       const suffix = randomUUID().slice(0, 8);
+      const clientName = `AAA Cliente Financeiro QA ${suffix}`;
+      const fixtureContext = await browser.newContext();
+      let fixtureClientId: string;
+      try {
+        const fixturePage = await fixtureContext.newPage();
+        await login(fixturePage, 'admin.aurora@example.test');
+        const fixture = await browserApi(fixturePage, '/clients', {
+          method: 'POST',
+          body: { type: 'PERSON', displayName: clientName },
+        });
+        assertStatus(fixture, 201, 'create an independent client for the receivable journey');
+        fixtureClientId = bodyAs<{ id: string }>(fixture).id;
+      } finally {
+        await fixtureContext.close();
+      }
+      await login(page, 'qa-finance.aurora@example.test');
       const contractNumber = `QA-CT-${suffix}`;
       const contractTitle = `Contrato QA ${suffix}`;
 
@@ -1859,10 +1926,10 @@ test('jornada 2: contrato, parcelas, saldo parcial, quitação e idempotência',
         page,
         contractForm,
         'Cliente',
-        'Cliente Ficticio Alfa',
+        clientName,
         'journey-2-contract-receivable-payment',
         'contract-client',
-        clientA,
+        fixtureClientId,
       );
       await contractForm.getByLabel('Número do contrato').fill(contractNumber);
       await contractForm.getByLabel('Nome do contrato').fill(contractTitle);
@@ -1913,7 +1980,7 @@ test('jornada 2: contrato, parcelas, saldo parcial, quitação e idempotência',
         page,
         receivableForm,
         'Cliente',
-        'Cliente Ficticio Alfa',
+        clientName,
         'journey-2-contract-receivable-payment',
         'receivable-client',
         contractClientId,
@@ -2019,12 +2086,12 @@ test('jornada 2: contrato, parcelas, saldo parcial, quitação e idempotência',
       await expect(receivableRow).toContainText('Saldo em aberto: R$ 100,00');
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.getByRole('button', { name: 'Receber pagamento' }).click();
-      const paymentForm = await formWithSubmitButton(page, 'Confirmar pagamento');
+      const paymentForm = await manualPaymentForm(page);
       const paymentClientId = await selectFormOptionByLabel(
         page,
         paymentForm,
         'Cliente',
-        'Cliente Ficticio Alfa',
+        clientName,
         'journey-2-contract-receivable-payment',
         'payment-client',
         receivableClientId,
@@ -2093,7 +2160,7 @@ test('jornada 2: contrato, parcelas, saldo parcial, quitação e idempotência',
       expect(retriedKeys[1]).toBe(retriedKeys[0]);
       await expectOperationFeedback(page, 'Pagamento confirmado e alocado à parcela.');
       await expect(
-        page
+        paymentForm
           .getByLabel('Parcela')
           .locator('option')
           .filter({
@@ -2122,7 +2189,7 @@ test('jornada 2: contrato, parcelas, saldo parcial, quitação e idempotência',
         'Erro: Já existe um registro com esses dados. Confira as informações e tente novamente.',
       );
       await expect(
-        page
+        paymentForm
           .getByLabel('Parcela')
           .locator('option')
           .filter({ hasText: `${reference} · parcela 1` }),
@@ -2140,7 +2207,7 @@ test('jornada 2: contrato, parcelas, saldo parcial, quitação e idempotência',
       });
       await expectOperationFeedback(page, 'Erro: Alocação excede o saldo disponível da parcela');
       await expect(
-        page
+        paymentForm
           .getByLabel('Parcela')
           .locator('option')
           .filter({
@@ -2208,17 +2275,19 @@ test('jornada 2: contrato, parcelas, saldo parcial, quitação e idempotência',
       await expect(completedRow).toContainText('PAID');
       await expect(completedRow).toContainText(formatDate(dueDates.at(-1)));
       await page.getByRole('button', { name: 'Receber pagamento' }).click();
-      const finalPaymentForm = await formWithSubmitButton(page, 'Confirmar pagamento');
+      const finalPaymentForm = await manualPaymentForm(page);
       await selectFormOptionByLabel(
         page,
         finalPaymentForm,
         'Cliente',
-        'Cliente Ficticio Alfa',
+        clientName,
         'journey-2-contract-receivable-payment',
         'final-payment-client',
         paymentClientId,
       );
-      await expect(page.getByText('Nenhuma parcela aberta para este cliente.')).toBeVisible();
+      await expect(
+        finalPaymentForm.getByText('Nenhuma parcela aberta para este cliente.'),
+      ).toBeVisible();
       await screenshotEvidence(page, `journey-contract-receivable-payment-${viewport.width}`);
     } finally {
       await context.close();
@@ -2328,11 +2397,11 @@ test('jornada 3: despesa, aprovação independente, pagamento e fluxo de caixa',
       );
 
       await expenseRow.getByRole('button', { name: 'Registrar pagamento' }).click();
-      await adminPage.getByLabel('Valor integral').fill('42,25');
-      await adminPage.getByLabel('Data do pagamento').fill(dateInput());
-      await adminPage.getByLabel('Forma de pagamento').fill('PIX');
-      await adminPage.getByLabel('Referência').fill(`QA-${suffix}`);
       const paymentForm = await formWithSubmitButton(adminPage, 'Confirmar quitação integral');
+      await paymentForm.getByLabel('Valor integral').fill('42,25');
+      await paymentForm.getByLabel('Data do pagamento').fill(dateInput());
+      await paymentForm.getByLabel('Forma de pagamento').fill('PIX');
+      await paymentForm.getByLabel('Referência').fill(`QA-${suffix}`);
       const payExpenseResponse = await clickUiOperation(adminPage, {
         operation: 'pay-approved-expense',
         pathname: `/v1/finance/expenses/${expenseId}/payment`,
@@ -3061,6 +3130,11 @@ test('jornada 5: tarefa atribuída a advogado e concluída', async ({ browser })
       });
       const taskId = ((await created.json()) as { id: string }).id;
       await expectOperationFeedback(page, 'Tarefa criada.');
+      const foreignAssignee = await browserApi(page, '/tasks', {
+        method: 'POST',
+        body: { title: `${title} externa`, priority: 'HIGH', assigneeId: adminUserB },
+      });
+      assertStatus(foreignAssignee, 404, 'refuse a task assignee from another office');
       const completeTaskResponse = await clickUiOperation(page, {
         operation: 'complete-assigned-task',
         pathname: `/v1/tasks/${taskId}`,
@@ -3196,7 +3270,7 @@ test('jornada 6: portal, documento privado por cliente, mensagem persistida e is
       assertAuthorizationDenial(crossOrganizationClientList, {
         status: 401,
         code: 'unauthorized',
-        message: 'Usuário sem vínculo ativo com esta organização',
+        message: 'Sessão sem vínculo ativo com esta organização',
         label: 'client cannot select another organization',
       });
 
@@ -3232,7 +3306,7 @@ test('jornada 6: portal, documento privado por cliente, mensagem persistida e is
       assertAuthorizationDenial(crossOrganization, {
         status: 401,
         code: 'unauthorized',
-        message: 'Usuário sem vínculo ativo com esta organização',
+        message: 'Sessão sem vínculo ativo com esta organização',
         label: 'client cannot select another organization',
       });
 
@@ -3498,11 +3572,7 @@ test('comprovante: leitura, pagamento parcial, portal e quitação conferida', a
       };
       await navigateTo(financePage, /Receb/);
       await financePage.getByRole('button', { name: 'Receber pagamento' }).click();
-      const paymentForm = financePage
-        .getByRole('textbox', { name: 'Referência do pagamento', exact: true })
-        .locator('xpath=ancestor::form');
-      await expect(paymentForm).toHaveCount(1);
-      await expect(paymentForm).toBeVisible();
+      const paymentForm = await manualPaymentForm(financePage);
       await selectFormOptionByLabel(
         financePage,
         paymentForm,
@@ -3746,7 +3816,7 @@ test('comprovante: leitura, pagamento parcial, portal e quitação conferida', a
       assertAuthorizationDenial(forbiddenRead, {
         status: 401,
         code: 'unauthorized',
-        message: 'Usuário sem vínculo ativo com esta organização',
+        message: 'Sessão sem vínculo ativo com esta organização',
         label: 'usuário sem vínculo não acessa os metadados do comprovante',
       });
       expect(JSON.stringify(forbiddenRead.body)).not.toContain(partialReceipt.documentId);

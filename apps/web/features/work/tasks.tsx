@@ -3,7 +3,9 @@
 import { Fragment, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../lib/api';
 import { formatDate } from '../shared/format';
+import { LoadMore } from '../shared/load-more';
 import { useApiData } from '../shared/use-api-data';
+import { usePaginatedData } from '../shared/use-paginated-data';
 
 type Task = {
   id: string;
@@ -14,6 +16,7 @@ type Task = {
   dueAt?: string;
   reminders?: Array<{ id: string; remindAt: string }>;
 };
+type TaskComment = { id: string; body: string; createdAt: string };
 
 const statuses = [
   ['OPEN', 'Aberta'],
@@ -30,7 +33,12 @@ const priorities = [
 ] as const;
 
 export function Tasks({ permissions }: { permissions: readonly string[] }) {
-  const tasks = useApiData<Task[]>('/tasks');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [priorityFilter, setPriorityFilter] = useState('');
+  const filters = new URLSearchParams();
+  if (statusFilter) filters.set('status', statusFilter);
+  if (priorityFilter) filters.set('priority', priorityFilter);
+  const tasks = useApiData<Task[]>(filters.size ? `/tasks?${filters}` : '/tasks');
   const [showForm, setShowForm] = useState(false);
   const [expanded, setExpanded] = useState<string>();
   const [feedback, setFeedback] = useState<string>();
@@ -39,6 +47,9 @@ export function Tasks({ permissions }: { permissions: readonly string[] }) {
   const canUpdate = permissions.includes('tasks:update');
   const responsibles = useApiData<Array<{ id: string; fullName: string }>>(
     showForm && canCreate ? '/tasks/responsibles' : undefined,
+  );
+  const comments = usePaginatedData<TaskComment>(
+    expanded ? `/tasks/${expanded}/comments` : undefined,
   );
 
   const perform = async (action: () => Promise<unknown>, success: string) => {
@@ -108,7 +119,10 @@ export function Tasks({ permissions }: { permissions: readonly string[] }) {
       () => api(`/tasks/${task.id}/${path}`, { method: 'POST', body: JSON.stringify(payload) }),
       kind === 'comment' ? 'Comentário adicionado.' : 'Lembrete programado.',
     ).then((ok) => {
-      if (ok) target.reset();
+      if (ok) {
+        target.reset();
+        if (kind === 'comment') comments.reload();
+      }
     });
   };
 
@@ -126,6 +140,33 @@ export function Tasks({ permissions }: { permissions: readonly string[] }) {
           </button>
         )}
       </header>
+      <div className="surface report-filters" role="group" aria-label="Filtrar tarefas">
+        <label>
+          Filtrar por status
+          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            <option value="">Todos os status</option>
+            {statuses.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Filtrar por prioridade
+          <select
+            value={priorityFilter}
+            onChange={(event) => setPriorityFilter(event.target.value)}
+          >
+            <option value="">Todas as prioridades</option>
+            {priorities.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       {feedback && (
         <div
           role="status"
@@ -251,48 +292,51 @@ export function Tasks({ permissions }: { permissions: readonly string[] }) {
                     </td>
                     <td>{formatDate(task.dueAt)}</td>
                     <td>
-                      {canUpdate && (
-                        <button
-                          className="table-action"
-                          onClick={() => setExpanded(expanded === task.id ? undefined : task.id)}
-                        >
-                          {expanded === task.id ? 'Fechar' : 'Detalhes'}
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        className="table-action"
+                        aria-expanded={expanded === task.id}
+                        onClick={() => setExpanded(expanded === task.id ? undefined : task.id)}
+                      >
+                        {expanded === task.id ? 'Fechar' : 'Detalhes'}
+                      </button>
                     </td>
                   </tr>
                   {expanded === task.id && (
                     <tr>
                       <td className="expanded-cell" colSpan={5}>
-                        <div className="client-grid">
-                          <form
-                            className="stack-form"
-                            onSubmit={(event) => addDetail(event, task, 'comment')}
-                          >
-                            <label>
-                              Comentário
-                              <textarea required name="body" rows={2} />
-                            </label>
-                            <button className="secondary" disabled={busy}>
-                              Adicionar comentário
-                            </button>
-                          </form>
-                          <form
-                            className="stack-form"
-                            onSubmit={(event) => addDetail(event, task, 'reminder')}
-                          >
-                            <label>
-                              Lembrar em
-                              <input required name="remindAt" type="datetime-local" />
-                            </label>
-                            <button className="secondary" disabled={busy}>
-                              Programar lembrete
-                            </button>
-                            {!!task.reminders?.length && (
-                              <small>{task.reminders.length} lembrete(s) pendente(s)</small>
-                            )}
-                          </form>
-                        </div>
+                        {canUpdate && (
+                          <div className="client-grid">
+                            <form
+                              className="stack-form"
+                              onSubmit={(event) => addDetail(event, task, 'comment')}
+                            >
+                              <label>
+                                Comentário
+                                <textarea required name="body" rows={2} />
+                              </label>
+                              <button className="secondary" disabled={busy}>
+                                Adicionar comentário
+                              </button>
+                            </form>
+                            <form
+                              className="stack-form"
+                              onSubmit={(event) => addDetail(event, task, 'reminder')}
+                            >
+                              <label>
+                                Lembrar em
+                                <input required name="remindAt" type="datetime-local" />
+                              </label>
+                              <button className="secondary" disabled={busy}>
+                                Programar lembrete
+                              </button>
+                              {!!task.reminders?.length && (
+                                <small>{task.reminders.length} lembrete(s) pendente(s)</small>
+                              )}
+                            </form>
+                          </div>
+                        )}
+                        <TaskComments comments={comments} />
                       </td>
                     </tr>
                   )}
@@ -303,7 +347,7 @@ export function Tasks({ permissions }: { permissions: readonly string[] }) {
         </div>
       ) : (
         <div className="empty">
-          <strong>Nenhuma tarefa</strong>
+          <strong>{filters.size ? 'Nenhuma tarefa com esses filtros' : 'Nenhuma tarefa'}</strong>
           <span>Use “Nova tarefa” para começar.</span>
           {canCreate && (
             <button className="primary" onClick={() => setShowForm(true)}>
@@ -311,6 +355,51 @@ export function Tasks({ permissions }: { permissions: readonly string[] }) {
             </button>
           )}
         </div>
+      )}
+    </section>
+  );
+}
+
+function TaskComments({
+  comments,
+}: {
+  comments: ReturnType<typeof usePaginatedData<TaskComment>>;
+}) {
+  return (
+    <section>
+      <h2>Comentários da tarefa</h2>
+      {comments.loading && !comments.data && <p role="status">Carregando comentários…</p>}
+      {comments.error && !comments.data && (
+        <div role="alert">
+          {comments.error.message}{' '}
+          <button type="button" onClick={comments.retry}>
+            Tentar novamente
+          </button>
+        </div>
+      )}
+      {comments.data && (
+        <>
+          {comments.data.items.length ? (
+            <ul className="record-list">
+              {comments.data.items.map((comment) => (
+                <li key={comment.id}>
+                  <time dateTime={comment.createdAt}>{formatDate(comment.createdAt)}</time>
+                  <p>{comment.body}</p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>Nenhum comentário.</p>
+          )}
+          <LoadMore
+            shown={comments.data.items.length}
+            total={comments.data.total}
+            loading={comments.loading}
+            error={comments.error}
+            onLoad={comments.loadMore}
+            onRetry={comments.retry}
+          />
+        </>
       )}
     </section>
   );

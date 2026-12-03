@@ -77,7 +77,7 @@ const flagLabels: Record<string, string> = {
 const sourceLabels: Record<Field['source'], string> = {
   PDF_TEXT: 'Texto selecionável do PDF',
   OCR: 'Leitura OCR local',
-  FINANCIAL_RECORD: 'Cadastro financeiro do Lívio',
+  FINANCIAL_RECORD: 'Cadastro financeiro',
   CALCULATION: 'Cálculo do sistema',
 };
 
@@ -240,14 +240,14 @@ function ReceiptReview({
           review.dueAmountDifference ? formatMoney(review.dueAmountDifference) : undefined,
         )}
         {row(
-          'Diferença entre cobrança e saldo do Lívio',
+          'Diferença entre cobrança e saldo cadastrado',
           review.ledgerDifference ? formatMoney(review.ledgerDifference) : undefined,
         )}
         {row(
           'Saldo previsto após aplicação',
           review.balanceAfter ? formatMoney(review.balanceAfter) : undefined,
         )}
-        {row('Vencimento cadastrado no Lívio', displayDate(review.dueDate))}
+        {row('Vencimento cadastrado', displayDate(review.dueDate))}
         {row('Pagamento identificado', displayDate(review.paidDate), fields.paidDate)}
         {row(
           'Vencimento indicado no comprovante',

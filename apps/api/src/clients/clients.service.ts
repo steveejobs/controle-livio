@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -12,7 +13,7 @@ import {
   type AuthenticatedActor,
 } from '@livio/shared';
 import { AuditService } from '../common/audit.service';
-import { pageResult, pageWindow, type PaginationInput } from '../common/schemas';
+import { pageResult, pageWindow } from '../common/schemas';
 import { normalizeAndValidateTaxId } from '../common/tax-id';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -23,6 +24,7 @@ import { sha256 } from '../storage-recovery/storage-recovery.domain';
 import { StorageService } from '../documents/storage.service';
 import { DocumentScannerService } from '../documents/document-scanner.service';
 import type {
+  ClientListInput,
   CreateClientInput,
   CreateContactInput,
   UpdateClientInput,
@@ -180,12 +182,15 @@ export class ClientsService {
     return { url: null };
   }
 
-  async list(actor: AuthenticatedActor, input: PaginationInput) {
+  async list(actor: AuthenticatedActor, input: ClientListInput) {
+    const archived = input.state === 'archived';
+    if (archived && (actor.clientId || !actor.permissions.includes('clients:update')))
+      throw new ForbiddenException('Consulta de arquivados restrita à equipe autorizada');
     const search = input.search?.trim();
     const digits = search?.replace(/\D/g, '');
-    const where = {
+    const where: Prisma.ClientWhereInput = {
       organizationId: actor.organizationId,
-      deletedAt: null,
+      deletedAt: archived ? { not: null } : null,
       ...(actor.clientId ? { id: actor.clientId } : {}),
       ...(search
         ? {
@@ -214,7 +219,7 @@ export class ClientsService {
       this.prisma.client.findMany({
         where,
         ...pageWindow(input),
-        orderBy: { displayName: 'asc' },
+        orderBy: [{ displayName: 'asc' }, { id: 'asc' }],
         include: { contacts: true },
       }),
       this.prisma.client.count({ where }),
@@ -248,7 +253,11 @@ export class ClientsService {
       ...(can('matters:view')
         ? {
             matters: {
-              where: { ...scope, deletedAt: null },
+              where: {
+                ...scope,
+                deletedAt: null,
+                ...(actor.clientId ? { confidential: false } : {}),
+              },
               select: {
                 id: true,
                 reference: true,
@@ -373,7 +382,24 @@ export class ClientsService {
       ...(can('calendar:view')
         ? {
             calendarEvents: {
-              where: { ...scope, startsAt: { gte: new Date() } },
+              where: {
+                ...scope,
+                startsAt: { gte: new Date() },
+                ...(actor.clientId
+                  ? {
+                      OR: [
+                        { matterId: null },
+                        {
+                          matter: {
+                            ...scope,
+                            deletedAt: null,
+                            confidential: false,
+                          },
+                        },
+                      ],
+                    }
+                  : {}),
+              },
               select: {
                 id: true,
                 title: true,
@@ -612,9 +638,15 @@ export class ClientsService {
   }
 
   async archive(actor: AuthenticatedActor, id: string): Promise<void> {
+    if (actor.clientId) throw new ForbiddenException('Operação restrita à equipe');
     const before = await this.get(actor, id);
     await this.prisma.$transaction(async (transaction) => {
-      await transaction.client.update({ where: { id }, data: { deletedAt: new Date() } });
+      const archived = await transaction.client.updateMany({
+        where: { id, organizationId: actor.organizationId, deletedAt: null },
+        data: { deletedAt: new Date() },
+      });
+      if (!archived.count)
+        throw new ConflictException('O cadastro foi alterado em outra sessão. Atualize a lista.');
       await this.audit.record(transaction, {
         organizationId: actor.organizationId,
         actorUserId: actor.userId,
@@ -623,6 +655,33 @@ export class ClientsService {
         resource: 'client',
         resourceId: id,
         before,
+      });
+    });
+  }
+
+  async reactivate(actor: AuthenticatedActor, id: string): Promise<void> {
+    if (actor.clientId) throw new ForbiddenException('Operação restrita à equipe');
+    await this.prisma.$transaction(async (transaction) => {
+      const where = { id, organizationId: actor.organizationId };
+      const before = await transaction.client.findFirst({ where, select: { deletedAt: true } });
+      if (!before) throw new NotFoundException('Cliente não encontrado');
+      if (!before.deletedAt) return;
+      const restored = await transaction.client.updateMany({
+        where: { ...where, deletedAt: before.deletedAt },
+        data: { deletedAt: null },
+      });
+      if (!restored.count)
+        throw new ConflictException('O cadastro foi alterado em outra sessão. Atualize a lista.');
+      await this.audit.record(transaction, {
+        organizationId: actor.organizationId,
+        actorUserId: actor.userId,
+        actorSessionId: actor.sessionId,
+        action: 'UPDATE',
+        resource: 'client',
+        resourceId: id,
+        before,
+        after: { deletedAt: null },
+        metadata: { operation: 'REACTIVATE' },
       });
     });
   }

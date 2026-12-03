@@ -20,6 +20,7 @@
   "redirects": [
     {
       "source": "/",
+      "has": [{ "type": "host", "value": "controle-livio.vercel.app" }],
       "destination": "https://controle-livio-web.vercel.app",
       "permanent": true
     }

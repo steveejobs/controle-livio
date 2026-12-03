@@ -14,6 +14,30 @@ export function sanitizeRequestPath(path: string): string {
   return pathname.replace(/(\/public\/signatures\/)[^/?#]+(?=\/|$)/g, '$1[REDACTED]');
 }
 
+function scannerDiagnostic(payload: string | object | undefined) {
+  if (
+    !payload ||
+    typeof payload !== 'object' ||
+    !('dependency' in payload) ||
+    payload.dependency !== 'scanner' ||
+    !('phase' in payload) ||
+    typeof payload.phase !== 'string' ||
+    !['configuration', 'transport', 'timeout', 'upstream_http', 'protocol'].includes(payload.phase)
+  )
+    return undefined;
+  return {
+    dependency: 'scanner',
+    phase: payload.phase,
+    ...('upstreamStatus' in payload &&
+    typeof payload.upstreamStatus === 'number' &&
+    Number.isInteger(payload.upstreamStatus) &&
+    payload.upstreamStatus >= 100 &&
+    payload.upstreamStatus <= 599
+      ? { upstreamStatus: payload.upstreamStatus }
+      : {}),
+  };
+}
+
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -26,9 +50,11 @@ export class ApiExceptionFilter implements ExceptionFilter {
       ? exception.getStatus()
       : (databaseError?.status ?? HttpStatus.INTERNAL_SERVER_ERROR);
     const exceptionResponse = isHttpException ? exception.getResponse() : undefined;
-    const safeMessage = isHttpException
-      ? this.messageFor(status, exceptionResponse)
-      : (databaseError?.message ?? this.messageFor(status, undefined));
+    const scanner =
+      status === HttpStatus.SERVICE_UNAVAILABLE ? scannerDiagnostic(exceptionResponse) : undefined;
+    const safeMessage = scanner
+      ? 'A varredura de segurança está temporariamente indisponível. Tente novamente em instantes.'
+      : (databaseError?.message ?? this.messageFor(status, exceptionResponse));
     const requestId = String(request.headers['x-request-id'] ?? request.id ?? 'unknown');
     const body: ApiErrorBody = {
       statusCode: status,
@@ -51,6 +77,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
           statusCode: status,
           ...(databaseCode ? { databaseCode } : {}),
           ...(databaseState ? { databaseState } : {}),
+          ...scanner,
         },
         'Falha não tratada',
       );

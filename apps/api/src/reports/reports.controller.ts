@@ -127,6 +127,8 @@ export class ReportsController {
       query.from && query.to
         ? { from: query.from, to: query.to, groupBy: query.groupBy }
         : undefined;
+    if (range && !reportRangeSchema.safeParse(range).success)
+      throw new BadRequestException('Período inválido');
     if (
       ['receivables-due', 'received', 'accrual', 'cash-flow', 'cash-flow-by-client'].includes(
         report,

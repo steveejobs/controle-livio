@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const createMatterSchema = z.object({
+const matterFields = z.object({
   clientId: z.string().uuid(),
   pipelineId: z.string().uuid().optional(),
   currentStageId: z.string().uuid().optional(),
@@ -16,16 +16,23 @@ export const createMatterSchema = z.object({
     .optional(),
   courtNumber: z.string().trim().max(80).optional(),
   area: z.string().trim().max(120).optional(),
-  status: z.enum(['LEAD', 'ACTIVE', 'SUSPENDED', 'CLOSED', 'ARCHIVED']).default('LEAD'),
-  priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).default('MEDIUM'),
+  status: z.enum(['LEAD', 'ACTIVE', 'SUSPENDED', 'CLOSED', 'ARCHIVED']),
+  priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']),
   nextAction: z.string().trim().max(500).optional(),
   nextActionAt: z.coerce.date().optional(),
-  labels: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
+  labels: z.array(z.string().trim().min(1).max(60)).max(30),
   lostReason: z.string().trim().max(500).optional(),
-  confidential: z.boolean().default(false),
+  confidential: z.boolean(),
 });
 
-export const updateMatterSchema = createMatterSchema
+export const createMatterSchema = matterFields.extend({
+  status: matterFields.shape.status.default('LEAD'),
+  priority: matterFields.shape.priority.default('MEDIUM'),
+  labels: matterFields.shape.labels.default([]),
+  confidential: matterFields.shape.confidential.default(false),
+});
+
+export const updateMatterSchema = matterFields
   .omit({ clientId: true, reference: true, currentStageId: true, collectionObjective: true })
   .partial();
 
@@ -33,6 +40,8 @@ export const moveMatterSchema = z.object({
   toStageId: z.string().uuid(),
   reason: z.string().trim().max(500).optional(),
 });
+
+export const convertMatterSchema = z.object({ pipelineId: z.string().uuid() }).strict();
 
 export const createMatterPartySchema = z.object({
   clientId: z.string().uuid().optional(),
@@ -42,42 +51,32 @@ export const createMatterPartySchema = z.object({
   side: z.string().trim().max(80).optional(),
 });
 
-export const createPipelineSchema = z.object({
-  name: z.string().trim().min(2).max(120),
-  kind: z.enum(['COMMERCIAL', 'LEGAL', 'COLLECTION']),
-  stages: z
-    .array(
-      z.object({
-        name: z.string().trim().min(2).max(120),
-        position: z.number().int().min(0),
-        color: z
-          .string()
-          .regex(/^#[0-9A-Fa-f]{6}$/)
-          .optional(),
-        isTerminal: z.boolean().default(false),
-      }),
-    )
-    .min(1)
-    .max(30),
-});
-
-export const createStageSchema = z.object({
+const stageFields = z.object({
   name: z.string().trim().min(2).max(120),
   position: z.number().int().min(0),
   color: z
     .string()
     .regex(/^#[0-9A-Fa-f]{6}$/)
     .optional(),
-  isTerminal: z.boolean().default(false),
+  isTerminal: z.boolean(),
 });
 
-export const updateStageSchema = createStageSchema
-  .partial()
-  .extend({ isActive: z.boolean().optional() });
+export const createStageSchema = stageFields.extend({
+  isTerminal: stageFields.shape.isTerminal.default(false),
+});
+
+export const createPipelineSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  kind: z.enum(['COMMERCIAL', 'LEGAL', 'COLLECTION']),
+  stages: z.array(createStageSchema).min(1).max(30),
+});
+
+export const updateStageSchema = stageFields.partial().extend({ isActive: z.boolean().optional() });
 
 export type CreateMatterInput = z.infer<typeof createMatterSchema>;
 export type UpdateMatterInput = z.infer<typeof updateMatterSchema>;
 export type MoveMatterInput = z.infer<typeof moveMatterSchema>;
+export type ConvertMatterInput = z.infer<typeof convertMatterSchema>;
 export type CreateMatterPartyInput = z.infer<typeof createMatterPartySchema>;
 export type CreatePipelineInput = z.infer<typeof createPipelineSchema>;
 export type CreateStageInput = z.infer<typeof createStageSchema>;

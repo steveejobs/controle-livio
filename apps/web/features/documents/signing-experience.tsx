@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import NextImage from 'next/image';
 import { ApiError, api } from '../../lib/api';
+import { PRODUCT_MARK, PRODUCT_NAME, PRODUCT_SUBTITLE } from '../../lib/product-brand';
 
 type SigningDetails = {
   status: 'PENDING' | 'PROCESSING' | 'SIGNED';
@@ -139,9 +140,9 @@ export function SigningExperience({ token }: { token: string }) {
   return (
     <main className="sign-page">
       <header className="sign-header">
-        <a className="sign-brand" href="/" aria-label="Lívio">
-          <NextImage src="/icon.svg" alt="" width={30} height={30} priority />
-          <span>Lívio</span>
+        <a className="sign-brand" href="/">
+          <NextImage src={PRODUCT_MARK} alt="" width={30} height={30} unoptimized />
+          <span>{PRODUCT_NAME}</span>
         </a>
         <span>Assinatura de documento</span>
       </header>
@@ -273,7 +274,7 @@ export function SigningExperience({ token }: { token: string }) {
           </>
         ) : null}
       </section>
-      <footer className="sign-footer">Lívio · documentos do escritório</footer>
+      <footer className="sign-footer">{PRODUCT_SUBTITLE}</footer>
     </main>
   );
 }

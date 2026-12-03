@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedActor } from '@livio/shared';
 import { CurrentActor } from '../auth/current-actor.decorator';
@@ -18,8 +18,11 @@ import { PipelinesService } from './pipelines.service';
 @Controller('pipelines')
 export class PipelinesController {
   constructor(private readonly pipelines: PipelinesService) {}
-  @Get() @RequirePermission('pipelines:view') list(@CurrentActor() actor: AuthenticatedActor) {
-    return this.pipelines.list(actor);
+  @Get() @RequirePermission('pipelines:view') list(
+    @CurrentActor() actor: AuthenticatedActor,
+    @Query('includeInactive') includeInactive?: string,
+  ) {
+    return this.pipelines.list(actor, includeInactive === 'true');
   }
   @Post() @RequirePermission('pipelines:manage') create(
     @CurrentActor() actor: AuthenticatedActor,

@@ -14,11 +14,11 @@ self.addEventListener('push', (event) => {
     message = { body: event.data?.text() };
   }
 
-  const title = typeof message.title === 'string' ? message.title : 'Lívio';
+  const title = typeof message.title === 'string' ? message.title : 'Little Bird';
   const body =
     typeof message.body === 'string'
       ? message.body
-      : 'Você tem uma nova notificação. Abra o Lívio para ver.';
+      : 'Você tem uma nova notificação. Abra o aplicativo para ver.';
   const url = typeof message.url === 'string' ? message.url : '/';
 
   event.waitUntil(

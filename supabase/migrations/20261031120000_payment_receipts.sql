@@ -74,8 +74,8 @@ ALTER TABLE public.payment_receipts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.payment_receipts FORCE ROW LEVEL SECURITY;
 -- Receipts are read and modified through the API only. It enforces the client and finance roles.
 
-INSERT INTO public.permissions (organization_id, resource, action, description)
-SELECT o.id, 'receipts', permission_action.action, 'Comprovantes financeiros'
+INSERT INTO public.permissions (id, organization_id, resource, action, description)
+SELECT gen_random_uuid(), o.id, 'receipts', permission_action.action, 'Comprovantes financeiros'
 FROM public.organizations o CROSS JOIN unnest(ARRAY['view', 'create', 'approve']) AS permission_action(action)
 ON CONFLICT (organization_id, resource, action) DO NOTHING;
 

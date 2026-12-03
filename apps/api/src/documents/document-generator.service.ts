@@ -1,13 +1,11 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@livio/db';
 import { normalizeAndValidateTaxId } from '../common/tax-id';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import {
   AlignmentType,
   Document as WordDocument,
-  ImageRun,
+  LineRuleType,
   Packer,
   Paragraph,
   TextRun,
@@ -61,6 +59,8 @@ export type ContractDocumentData = {
 };
 
 export type GeneratedDocumentCategory = DocumentTemplateCategory;
+
+const documentBrand = 'Lívio Jurídico';
 
 type Address = {
   street?: string;
@@ -335,8 +335,6 @@ export function renderDocumentTemplate(
 
 @Injectable()
 export class DocumentGeneratorService {
-  private readonly logo = readFileSync(join(__dirname, 'assets', 'livio-logo.jpeg'));
-
   async generate(
     category: GeneratedDocumentCategory,
     client: LegalClient,
@@ -392,12 +390,13 @@ export class DocumentGeneratorService {
           children: [
             new Paragraph({
               alignment: AlignmentType.CENTER,
-              spacing: { after: 320 },
+              spacing: { after: 320, line: 740, lineRule: LineRuleType.EXACT },
               children: [
-                new ImageRun({
-                  data: this.logo,
-                  transformation: { width: 186, height: 49 },
-                  type: 'jpg',
+                new TextRun({
+                  text: documentBrand,
+                  font: 'Courier New',
+                  bold: true,
+                  size: 30,
                 }),
               ],
             }),
@@ -448,9 +447,6 @@ export class DocumentGeneratorService {
     pdf.setSubject('Documento preenchido com os dados atuais do cliente e do cadastro.');
     const regular = await pdf.embedFont(StandardFonts.TimesRoman);
     const bold = await pdf.embedFont(StandardFonts.TimesRomanBold);
-    // pdf-lib reads from the backing ArrayBuffer and ignores Buffer.byteOffset.
-    const logoBytes = Uint8Array.from(this.logo);
-    const logo = await pdf.embedJpg(logoBytes);
     const pageWidth = 595.28;
     const pageHeight = 841.89;
     const margin = 58;
@@ -458,6 +454,15 @@ export class DocumentGeneratorService {
     let page = pdf.addPage([pageWidth, pageHeight]);
     let cursorY = pageHeight - 122;
     let pageNumber = 1;
+    const drawBrand = (size: number, y: number) => {
+      page.drawText(documentBrand, {
+        x: (pageWidth - bold.widthOfTextAtSize(documentBrand, size)) / 2,
+        y,
+        size,
+        font: bold,
+        color: rgb(0.14, 0.16, 0.15),
+      });
+    };
     const addPage = () => {
       page.drawText(`LÍVIO · ${pageNumber}`, {
         x: margin,
@@ -468,20 +473,10 @@ export class DocumentGeneratorService {
       });
       pageNumber += 1;
       page = pdf.addPage([pageWidth, pageHeight]);
-      page.drawImage(logo, {
-        x: (pageWidth - 118) / 2,
-        y: pageHeight - 66,
-        width: 118,
-        height: (logo.height / logo.width) * 118,
-      });
+      drawBrand(16, pageHeight - 54);
       cursorY = pageHeight - 105;
     };
-    page.drawImage(logo, {
-      x: (pageWidth - 142) / 2,
-      y: pageHeight - 80,
-      width: 142,
-      height: (logo.height / logo.width) * 142,
-    });
+    drawBrand(20, pageHeight - 64);
     page.drawLine({
       start: { x: margin, y: pageHeight - 95 },
       end: { x: pageWidth - margin, y: pageHeight - 95 },
@@ -489,21 +484,31 @@ export class DocumentGeneratorService {
       color: rgb(0.78, 0.82, 0.79),
     });
 
-    const drawWrapped = (text: string, font: typeof regular, size: number, lineHeight: number) => {
+    const wrapLines = (text: string, font: typeof regular, size: number) => {
+      const lines: string[] = [];
       const words = text.trim().split(/\s+/).filter(Boolean);
       let line = '';
       for (const word of words) {
         const candidate = line ? `${line} ${word}` : word;
-        if (font.widthOfTextAtSize(candidate, size) <= contentWidth || !line) {
+        if (font.widthOfTextAtSize(candidate, size) <= contentWidth) {
           line = candidate;
           continue;
         }
-        if (cursorY < 64) addPage();
-        page.drawText(line, { x: margin, y: cursorY, size, font, color: rgb(0.14, 0.16, 0.15) });
-        cursorY -= lineHeight;
-        line = word;
+        if (line) lines.push(line);
+        line = '';
+        for (const character of word) {
+          if (font.widthOfTextAtSize(line + character, size) > contentWidth) {
+            lines.push(line);
+            line = '';
+          }
+          line += character;
+        }
       }
-      if (line) {
+      if (line) lines.push(line);
+      return lines;
+    };
+    const drawLines = (lines: string[], font: typeof regular, size: number, lineHeight: number) => {
+      for (const line of lines) {
         if (cursorY < 64) addPage();
         page.drawText(line, { x: margin, y: cursorY, size, font, color: rgb(0.14, 0.16, 0.15) });
         cursorY -= lineHeight;
@@ -522,14 +527,18 @@ export class DocumentGeneratorService {
         !isHeading && /^[A-ZÀ-ÖØ-Þ0-9\s.,;:ºª—–()/'-]+$/.test(text) && /[A-ZÀ-ÖØ-Þ]/.test(text);
       if (isHeading) {
         cursorY -= 9;
-        drawWrapped(text, bold, 16, 21);
+        drawLines(wrapLines(text, bold, 16), bold, 16, 21);
         cursorY -= 8;
       } else if (isSectionHeading) {
+        const headingLines = wrapLines(text, bold, 11);
+        const nextIndex = lines.findIndex((line, position) => position > index && line.trim());
+        const paragraphSpace = nextIndex === -1 ? 0 : 16 + 3 + 7 * (nextIndex - index - 1);
+        if (cursorY < 64 + 5 + (headingLines.length - 1) * 16 + paragraphSpace) addPage();
         cursorY -= 5;
-        drawWrapped(text, bold, 11, 16);
+        drawLines(headingLines, bold, 11, 16);
         cursorY -= 3;
       } else {
-        drawWrapped(text, regular, 10.5, 16);
+        drawLines(wrapLines(text, regular, 10.5), regular, 10.5, 16);
         cursorY -= 3;
       }
     }

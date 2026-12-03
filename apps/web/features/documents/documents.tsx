@@ -8,6 +8,7 @@ import { ClientSelectField } from '../shared/client-select-field';
 import { LoadMore } from '../shared/load-more';
 import { usePaginatedData } from '../shared/use-paginated-data';
 import { DocumentTemplateEditor } from './document-template-editor';
+import { DocumentVersions } from './document-versions';
 import { normalizeWhatsAppPhone } from '../clients/whatsapp-collection';
 import { getDocumentUploadSizeError } from '../shared/document-upload-limit';
 
@@ -487,7 +488,9 @@ export function Documents({
                     <button className="table-action" onClick={() => void open(document.id)}>
                       Abrir
                     </button>
+                    <DocumentVersions documentId={document.id} />
                     {canRequestSignature &&
+                      document.client &&
                       document.versions?.[0]?.mimeType === 'application/pdf' && (
                         <button className="table-action" onClick={() => setSignatureFor(document)}>
                           Solicitar assinatura

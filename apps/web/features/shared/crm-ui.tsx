@@ -45,7 +45,6 @@ export function Title({
   return (
     <header className="page-title">
       <div>
-        <p>Controle Financeiro Lívio</p>
         <h1>{title}</h1>
         <span>{description}</span>
       </div>

@@ -19,6 +19,7 @@ import type {
   AccessAlertSettingsInput,
   CreateRoleInput,
   CreateUserInput,
+  UserRolesInput,
   UserStatusInput,
 } from './admin.schemas';
 
@@ -48,21 +49,28 @@ export class AdminService {
     private readonly audit: AuditService,
   ) {}
 
-  async createUser(actor: AuthenticatedActor, input: CreateUserInput) {
-    const roles = await this.prisma.role.findMany({
-      where: { id: { in: input.roleIds }, organizationId: actor.organizationId },
+  private async checkRolesAndClient(
+    database: Pick<Prisma.TransactionClient, 'role' | 'client'>,
+    organizationId: string,
+    { roleIds, clientId }: UserRolesInput,
+  ) {
+    const roles = await database.role.findMany({
+      where: { id: { in: roleIds }, organizationId },
     });
-    if (roles.length !== new Set(input.roleIds).size)
-      throw new NotFoundException('Papel não encontrado');
-    if (!roles.length || (requiresClientBinding(roles.map((role) => role.key)) && !input.clientId))
+    if (roles.length !== roleIds.length) throw new NotFoundException('Papel não encontrado');
+    if (!roles.length || (requiresClientBinding(roles.map((role) => role.key)) && !clientId))
       throw new BadRequestException('O perfil Cliente exige vínculo com um cliente da organização');
     if (
-      input.clientId &&
-      !(await this.prisma.client.findFirst({
-        where: { id: input.clientId, organizationId: actor.organizationId, deletedAt: null },
+      clientId &&
+      !(await database.client.findFirst({
+        where: { id: clientId, organizationId, deletedAt: null },
       }))
     )
       throw new NotFoundException('Cliente não encontrado');
+  }
+
+  async createUser(actor: AuthenticatedActor, input: CreateUserInput) {
+    await this.checkRolesAndClient(this.prisma, actor.organizationId, input);
     const invitation = await this.supabaseAdmin.invite(input.email, input.fullName, input.delivery);
     const authUser = invitation.user;
     try {
@@ -145,10 +153,40 @@ export class AdminService {
         status: 'ACTIVE',
         deletedAt: null,
       },
-      select: { id: true, email: true },
+      select: {
+        id: true,
+        membership: {
+          select: {
+            organizationId: true,
+            status: true,
+            profile: {
+              select: {
+                id: true,
+                memberships: {
+                  where: { organizationId: { not: actor.organizationId } },
+                  select: { id: true },
+                  take: 1,
+                },
+              },
+            },
+          },
+        },
+      },
     });
-    if (!user) throw new NotFoundException('Usuário ativo não encontrado');
-    const recoveryUrl = await this.supabaseAdmin.recoveryLink(user.email);
+    const membership = user?.membership;
+    if (
+      !user ||
+      !membership ||
+      membership.organizationId !== actor.organizationId ||
+      membership.status !== 'ACTIVE'
+    ) {
+      throw new NotFoundException('Usuário ativo não encontrado');
+    }
+    // A recuperação do Auth pertence à identidade global, inclusive após reativação de vínculos.
+    if (membership.profile.memberships.length) {
+      throw new ForbiddenException('Oriente o usuário a recuperar a senha pelo e-mail cadastrado');
+    }
+    const recoveryUrl = await this.supabaseAdmin.recoveryLink(membership.profile.id);
     await this.prisma.$transaction(async (transaction) => {
       await this.audit.record(transaction, {
         organizationId: actor.organizationId,
@@ -179,12 +217,26 @@ export class AdminService {
     });
   }
 
-  async setUserStatus(actor: AuthenticatedActor, userId: string, input: UserStatusInput) {
-    const before = await this.prisma.user.findFirst({
-      where: { id: userId, organizationId: actor.organizationId, deletedAt: null },
-    });
+  private async lockUser(
+    transaction: Prisma.TransactionClient,
+    organizationId: string,
+    userId: string,
+  ) {
+    const [before] = await transaction.$queryRaw<
+      Prisma.UserGetPayload<{ select: { status: true; clientId: true } }>[]
+    >`
+        SELECT status, client_id AS "clientId" FROM public.users
+        WHERE id = ${userId}::uuid AND organization_id = ${organizationId}::uuid
+          AND deleted_at IS NULL
+        FOR UPDATE
+      `;
     if (!before) throw new NotFoundException('Usuário não encontrado');
+    return before;
+  }
+
+  async setUserStatus(actor: AuthenticatedActor, userId: string, input: UserStatusInput) {
     return this.prisma.$transaction(async (transaction) => {
+      const before = await this.lockUser(transaction, actor.organizationId, userId);
       if (input.status === 'ACTIVE') {
         const membership = await transaction.organizationMember.findUnique({
           where: { userId },
@@ -214,8 +266,74 @@ export class AdminService {
         resourceId: userId,
         before: { status: before.status },
         after: user,
+        metadata: { membershipStatusChanged: before.status !== user.status },
       });
       return user;
+    });
+  }
+
+  async setUserRoles(actor: AuthenticatedActor, userId: string, input: UserRolesInput) {
+    const { organizationId } = actor;
+    return this.prisma.$transaction(async (transaction) => {
+      const user = await this.lockUser(transaction, organizationId, userId);
+      const membership = await transaction.organizationMember.findFirst({
+        where: { organizationId, userId },
+        select: { id: true, status: true, clientId: true, roles: { select: { roleId: true } } },
+      });
+      if (!membership) throw new NotFoundException('Vínculo não encontrado');
+      if (user.status !== 'ACTIVE' || membership.status !== 'ACTIVE')
+        throw new BadRequestException('Reative o usuário antes de alterar seus perfis');
+      const clientId = input.clientId === undefined ? membership.clientId : input.clientId;
+      await this.checkRolesAndClient(transaction, organizationId, {
+        roleIds: input.roleIds,
+        ...(clientId ? { clientId } : {}),
+      });
+      await transaction.organizationMemberRole.deleteMany({
+        where: { organizationId, membershipId: membership.id, roleId: { notIn: input.roleIds } },
+      });
+      await transaction.organizationMemberRole.createMany({
+        data: input.roleIds.map((roleId) => ({
+          organizationId,
+          membershipId: membership.id,
+          roleId,
+          assignedByMembershipId: actor.membershipId,
+        })),
+        skipDuplicates: true,
+      });
+      await transaction.userRole.deleteMany({
+        where: { organizationId, userId, roleId: { notIn: input.roleIds } },
+      });
+      await transaction.userRole.createMany({
+        data: input.roleIds.map((roleId) => ({
+          organizationId,
+          userId,
+          roleId,
+          assignedById: actor.userId,
+        })),
+        skipDuplicates: true,
+      });
+      if (clientId !== membership.clientId || clientId !== user.clientId) {
+        await transaction.user.update({
+          where: { id: userId },
+          data: { clientId, membership: { update: { clientId } } },
+        });
+      }
+      const before = {
+        roleIds: membership.roles.map(({ roleId }) => roleId).sort(),
+        clientId: membership.clientId,
+      };
+      const after = { roleIds: [...input.roleIds].sort(), clientId };
+      await this.audit.record(transaction, {
+        organizationId,
+        actorUserId: actor.userId,
+        actorSessionId: actor.sessionId,
+        action: 'UPDATE',
+        resource: 'user',
+        resourceId: userId,
+        before,
+        after,
+      });
+      return { id: userId, ...after };
     });
   }
 

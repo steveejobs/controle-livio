@@ -1,7 +1,13 @@
 import type { AuthenticatedActor } from '@livio/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { WorkService } from './work.service';
-import { calendarEventSchema, updateCalendarEventSchema } from './work.schemas';
+import {
+  calendarEventSchema,
+  createTaskSchema,
+  taskListQuerySchema,
+  updateCalendarEventSchema,
+  updateTaskSchema,
+} from './work.schemas';
 
 const actor: AuthenticatedActor = {
   userId: 'user-a',
@@ -9,6 +15,49 @@ const actor: AuthenticatedActor = {
   organizationId: 'org-a',
   permissions: ['calendar:update'],
 };
+
+describe('Consulta de tarefas', () => {
+  it('combina status e prioridade e preserva a organização e o vínculo do cliente', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const service = new WorkService({ task: { findMany } } as never, {} as never);
+    const query = taskListQuerySchema.parse({ status: 'OPEN', priority: 'HIGH' });
+    await service.listTasks({ ...actor, clientId: 'client-a' }, query);
+    expect(findMany.mock.calls[0]?.[0].where).toEqual({
+      organizationId: 'org-a',
+      clientId: 'client-a',
+      deletedAt: null,
+      status: 'OPEN',
+      priority: 'HIGH',
+    });
+    expect(taskListQuerySchema.safeParse({ status: 'unknown' }).success).toBe(false);
+    expect(taskListQuerySchema.parse({})).toEqual({});
+  });
+});
+
+describe('Criação e atualização parcial de tarefas e compromissos', () => {
+  it('aplica valores iniciais apenas ao criar uma tarefa', () => {
+    expect(createTaskSchema.parse({ title: 'Prazo de teste' })).toEqual({
+      title: 'Prazo de teste',
+      status: 'OPEN',
+      priority: 'MEDIUM',
+    });
+    expect(updateTaskSchema.parse({ priority: 'URGENT' })).toEqual({ priority: 'URGENT' });
+    expect(updateTaskSchema.parse({ status: 'COMPLETED' })).toEqual({ status: 'COMPLETED' });
+  });
+
+  it('aplica valores iniciais apenas ao criar um compromisso', () => {
+    const event = calendarEventSchema.parse({
+      title: 'Compromisso de teste',
+      type: 'MEETING',
+      startsAt: '2030-01-01T12:00:00Z',
+      endsAt: '2030-01-01T13:00:00Z',
+    });
+    expect(event).toMatchObject({ timezone: 'America/Sao_Paulo', allDay: false, attendees: [] });
+    expect(updateCalendarEventSchema.parse({ status: 'CANCELLED' })).toEqual({
+      status: 'CANCELLED',
+    });
+  });
+});
 
 describe('Task responsible directory', () => {
   it('returns only active, undeleted staff of the authenticated organization without sensitive fields', async () => {
@@ -27,6 +76,64 @@ describe('Task responsible directory', () => {
     const service = new WorkService({ user: { findMany } } as never, {} as never);
     expect(() => service.listTaskResponsibles({ ...actor, clientId: 'client-a' })).toThrow();
     expect(findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('Comentários da tarefa', () => {
+  it('lê a página solicitada da tarefa vinculada à organização e retorna os campos da tela', async () => {
+    const comments = [{ id: 'comment-a', body: 'Texto anterior', createdAt: new Date() }];
+    const prisma = {
+      task: { findFirst: vi.fn().mockResolvedValue({ id: 'task-a' }) },
+      taskComment: {
+        findMany: vi.fn().mockResolvedValue(comments),
+        count: vi.fn().mockResolvedValue(26),
+      },
+      $transaction: vi.fn((queries: Promise<unknown>[]) => Promise.all(queries)),
+    };
+    const service = new WorkService(prisma as never, {} as never);
+    const query = { page: 2, pageSize: 25 };
+
+    await expect(service.listTaskComments(actor, 'task-a', query)).resolves.toEqual({
+      items: comments,
+      total: 26,
+      page: 2,
+      pageSize: 25,
+      pages: 2,
+    });
+    expect(prisma.task.findFirst).toHaveBeenCalledWith({
+      where: { id: 'task-a', organizationId: actor.organizationId, deletedAt: null },
+    });
+    const where = {
+      organizationId: actor.organizationId,
+      taskId: 'task-a',
+      task: { deletedAt: null },
+    };
+    expect(prisma.taskComment.findMany).toHaveBeenCalledWith({
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, body: true, createdAt: true },
+      skip: 25,
+      take: 25,
+    });
+    expect(prisma.taskComment.count).toHaveBeenCalledWith({ where });
+  });
+
+  it('recusa tarefa invisível no tenant e perfis do portal antes de consultar os comentários', async () => {
+    const prisma = {
+      task: { findFirst: vi.fn().mockResolvedValue(null) },
+      taskComment: { findMany: vi.fn() },
+    };
+    const service = new WorkService(prisma as never, {} as never);
+    const query = { page: 1, pageSize: 25 };
+
+    await expect(service.listTaskComments(actor, 'task-a', query)).rejects.toThrow(
+      'Tarefa não encontrada',
+    );
+    await expect(
+      service.listTaskComments({ ...actor, clientId: 'client-a' }, 'task-a', query),
+    ).rejects.toThrow('Operação restrita à equipe');
+    expect(prisma.task.findFirst).toHaveBeenCalledTimes(1);
+    expect(prisma.taskComment.findMany).not.toHaveBeenCalled();
   });
 });
 

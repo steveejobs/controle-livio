@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import { describe, expect, it, vi } from 'vitest';
 import { StorageRecoveryService } from './storage-recovery.service';
 import { assertRecoveryAdministrator } from './storage-recovery-admin.service';
@@ -408,6 +409,29 @@ describe('recovery authorization and integrity', () => {
     expect(f.row.lastErrorCode).toBe('ATTACHED_REFERENCE_LOST');
     expect(f.physical).toEqual(bytes);
   });
+  it('leaves unstarted operations for the next invocation when the time budget is spent', async () => {
+    const f = fixture();
+    const service = f.service();
+    const following = { ...f.row, id: 'following-operation' };
+    f.prisma.storageUploadIntent.findMany.mockResolvedValueOnce([f.row, following]);
+    vi.spyOn(service, 'expireSigningRequests').mockResolvedValue();
+    let elapsed = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => elapsed);
+    const recoverOne = vi.spyOn(service, 'recoverOne').mockImplementation(async () => {
+      elapsed += 45_000;
+      return { status: 'COMPLETE' };
+    });
+    try {
+      await service.recoverDue();
+      expect(recoverOne).toHaveBeenCalledExactlyOnceWith(f.row.id);
+      f.prisma.storageUploadIntent.findMany.mockResolvedValueOnce([following]);
+      await service.recoverDue();
+      expect(recoverOne).toHaveBeenLastCalledWith(following.id);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('keeps dry-run free of updates, events, incidents and provider writes', async () => {
     const f = fixture();
     f.setPhysical(bytes);

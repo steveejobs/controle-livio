@@ -18,13 +18,14 @@ import { ApiTags } from '@nestjs/swagger';
 import { MAX_CLIENT_PHOTO_SIZE_MB, type AuthenticatedActor } from '@livio/shared';
 import { CurrentActor } from '../auth/current-actor.decorator';
 import { RequirePermission } from '../auth/require-permission.decorator';
-import { paginationSchema, type PaginationInput } from '../common/schemas';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import {
+  clientListSchema,
   createClientSchema,
   createContactSchema,
   updateClientSchema,
   updateContactSchema,
+  type ClientListInput,
   type CreateClientInput,
   type CreateContactInput,
   type UpdateClientInput,
@@ -41,7 +42,7 @@ export class ClientsController {
   @RequirePermission('clients:view')
   list(
     @CurrentActor() actor: AuthenticatedActor,
-    @Query(new ZodValidationPipe(paginationSchema)) query: PaginationInput,
+    @Query(new ZodValidationPipe(clientListSchema)) query: ClientListInput,
   ) {
     return this.clients.list(actor, query);
   }
@@ -110,6 +111,13 @@ export class ClientsController {
   @RequirePermission('clients:delete')
   archive(@CurrentActor() actor: AuthenticatedActor, @Param('id', ParseUUIDPipe) id: string) {
     return this.clients.archive(actor, id);
+  }
+
+  @Patch(':id/reactivate')
+  @HttpCode(204)
+  @RequirePermission('clients:update')
+  reactivate(@CurrentActor() actor: AuthenticatedActor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.clients.reactivate(actor, id);
   }
 
   @Post(':clientId/contacts')

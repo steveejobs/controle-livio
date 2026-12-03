@@ -47,7 +47,13 @@ for (const viewport of [
     }> = [];
     const pipelines: Array<Record<string, unknown>> = [];
     const users: Array<Record<string, unknown>> = [];
+    const roles = [
+      { id: 'role-lawyer', key: 'lawyer', name: 'Advogado' },
+      { id: 'role-secretary', key: 'secretary', name: 'Secretaria' },
+      { id: 'role-client', key: 'client', name: 'Cliente' },
+    ];
     let accessAlertSettings = { enabled: false, times: ['09:00'], timezone: 'America/Sao_Paulo' };
+    let rejectNextExport = false;
     await page.route('**/v1/**', async (route) => {
       const request = route.request();
       const url = new URL(request.url());
@@ -67,6 +73,7 @@ for (const viewport of [
               'users:manage',
               'roles:view',
               'roles:manage',
+              'clients:view',
               'pipelines:view',
               'pipelines:manage',
               'reports:view',
@@ -95,12 +102,14 @@ for (const viewport of [
         } as typeof accessAlertSettings;
         body = accessAlertSettings;
       } else if (path === '/v1/admin/users' && method === 'POST') {
+        const roleIds = submitted?.roleIds as string[] | undefined;
         const user = {
           id: `user-${users.length + 1}`,
           status: 'ACTIVE',
           email: submitted?.email,
           fullName: submitted?.fullName,
-          roles: [{ role: { name: 'Advogado' } }],
+          clientId: submitted?.clientId,
+          roles: roles.filter(({ id }) => roleIds?.includes(id)).map((role) => ({ role })),
         };
         users.push(user);
         body = {
@@ -115,15 +124,29 @@ for (const viewport of [
       } else if (path === '/v1/admin/users/user-1/status' && method === 'PATCH') {
         users[0] = { ...users[0], status: submitted?.status };
         body = users[0];
+      } else if (path === '/v1/admin/users/user-1/roles' && method === 'PATCH') {
+        const roleIds = submitted?.roleIds as string[] | undefined;
+        users[0] = {
+          ...users[0],
+          roles: roles.filter(({ id }) => roleIds?.includes(id)).map((role) => ({ role })),
+        };
+        body = users[0];
+      } else if (path === '/v1/clients' && method === 'GET') {
+        body = { items: [{ id: 'client-qa', displayName: 'Cadastro Cliente QA' }], total: 1 };
       } else if (path === '/v1/admin/users/user-1/recovery-link' && method === 'POST') {
         body = {
           recoveryUrl: 'https://example.test/auth/confirm?token_hash=qa-recovery&type=recovery',
         };
       } else if (path === '/v1/admin/roles' && method === 'GET') {
-        body = [
-          { id: 'role-lawyer', key: 'lawyer', name: 'Advogado' },
-          { id: 'role-secretary', key: 'secretary', name: 'Secretaria' },
-        ];
+        body = roles;
+      } else if (path === '/v1/admin/roles' && method === 'POST') {
+        const role = {
+          id: 'role-custom',
+          key: String(submitted?.key),
+          name: String(submitted?.name),
+        };
+        roles.push(role);
+        body = role;
       } else if (path === '/v1/admin/system-roles/reconcile' && method === 'POST') {
         body = [];
       } else if (path === '/v1/pipelines' && method === 'GET') {
@@ -148,6 +171,16 @@ for (const viewport of [
         Object.assign(stage, submitted);
         body = stage;
       } else if (path.startsWith('/v1/reports/') && path.endsWith('/export.csv')) {
+        if (rejectNextExport) {
+          rejectNextExport = false;
+          await route.fulfill({
+            status: 503,
+            contentType: 'application/json',
+            headers: { 'access-control-allow-origin': '*' },
+            body: JSON.stringify({ message: 'Exportação indisponível no teste' }),
+          });
+          return;
+        }
         await route.fulfill({
           status: 200,
           contentType: 'text/csv',
@@ -207,13 +240,30 @@ for (const viewport of [
         ?.body,
     ).toMatchObject({ times: ['09:15', '12:00', '15:00', '18:00'] });
     expect(requests.filter((request) => request.path.endsWith('/reconcile'))).toHaveLength(0);
+    await page.getByText('Criar perfil personalizado', { exact: true }).click();
+    await page.getByLabel('Nome do perfil').fill('Consulta interna');
+    await page.getByLabel('Identificador do perfil').fill('consulta-interna');
+    await page.getByRole('button', { name: 'Adicionar permissão' }).click();
+    await page.getByRole('combobox', { name: 'Área', exact: true }).selectOption('reports');
+    await page.getByRole('button', { name: 'Adicionar permissão' }).click();
+    await page.getByRole('button', { name: 'Remover permissão Clientes · Consultar' }).click();
+    await page.getByRole('button', { name: 'Salvar perfil' }).click();
+    await expect(page.getByText('Perfil Consulta interna criado.')).toBeVisible();
+    await expect(page.getByRole('option', { name: 'Consulta interna' })).toHaveCount(1);
+    expect(
+      requests.find(({ path, method }) => path === '/v1/admin/roles' && method === 'POST')?.body,
+    ).toMatchObject({
+      key: 'consulta-interna',
+      name: 'Consulta interna',
+      permissions: [{ resource: 'reports', action: 'view' }],
+    });
     await page.getByLabel('Nome completo').fill('Profissional QA');
-    await page.getByLabel('E-mail profissional').fill('professional@example.test');
+    await page.getByLabel('E-mail', { exact: true }).fill('professional@example.test');
     await page.getByLabel('Perfil de acesso').selectOption('role-lawyer');
     await page.getByRole('button', { name: 'Cadastrar e gerar convite' }).click();
     await expect(
       page.getByText(
-        'Acesso criado. Compartilhe o link de convite com o profissional para ele definir a senha.',
+        'Acesso criado. Compartilhe o link com a pessoa convidada para ela definir a senha.',
       ),
     ).toBeVisible();
     await expect(page.getByLabel('Link de convite', { exact: true })).toHaveValue(
@@ -250,13 +300,13 @@ for (const viewport of [
       'ACTIVE',
     ]);
     await page.getByLabel('Nome completo').fill('Secretaria QA');
-    await page.getByLabel('E-mail profissional').fill('secretary@example.test');
+    await page.getByLabel('E-mail', { exact: true }).fill('secretary@example.test');
     await page.getByLabel('Perfil de acesso').selectOption('role-secretary');
     await page.getByRole('combobox', { name: 'Como entregar o convite' }).selectOption('EMAIL');
     await page.getByRole('button', { name: 'Cadastrar e enviar convite', exact: true }).click();
     await expect(
       page.getByText(
-        'Convite enviado. O profissional poderá definir a senha e entrar pelo login normal.',
+        'Convite enviado. A pessoa convidada poderá definir a senha e entrar pelo login normal.',
         { exact: true },
       ),
     ).toBeVisible();
@@ -268,6 +318,42 @@ for (const viewport of [
       email: 'secretary@example.test',
     });
     await expect(page.getByLabel('Link de convite', { exact: true })).toHaveCount(0);
+    const professional = page.getByRole('row').filter({ hasText: 'professional@example.test' });
+    await professional.getByRole('button', { name: 'Alterar perfis' }).click();
+    const editor = page.getByRole('form', { name: 'Perfis de Profissional QA' });
+    await expect(editor.getByRole('heading')).toBeFocused();
+    await expect(editor.getByRole('checkbox', { name: 'Advogado' })).toBeChecked();
+    await editor.getByRole('checkbox', { name: 'Advogado' }).uncheck();
+    await expect(editor.getByRole('button', { name: 'Salvar perfis' })).toBeDisabled();
+    await editor.getByRole('checkbox', { name: 'Secretaria' }).check();
+    await editor.getByRole('button', { name: 'Salvar perfis' }).click();
+    await expect(professional.getByRole('cell', { name: 'Secretaria' })).toBeVisible();
+    await expect(professional.getByRole('button', { name: 'Alterar perfis' })).toBeFocused();
+    expect(requests.find((entry) => entry.path.endsWith('/user-1/roles'))?.body).toEqual({
+      roleIds: ['role-secretary'],
+    });
+    expect(requests.filter((entry) => entry.path === '/v1/clients')).toHaveLength(0);
+
+    await page.getByLabel('Nome completo').fill('Cliente Portal QA');
+    await page.getByLabel('E-mail', { exact: true }).fill('client-portal@example.test');
+    await page.getByLabel('Perfil de acesso').selectOption('role-client');
+    await page.getByRole('combobox', { name: 'Como entregar o convite' }).selectOption('LINK');
+    await expect(page.getByRole('button', { name: 'Cadastrar e gerar convite' })).toBeDisabled();
+    await page.getByRole('combobox', { name: 'Cliente', exact: true }).selectOption('client-qa');
+    await page.getByRole('button', { name: 'Cadastrar e gerar convite' }).click();
+    await expect(
+      page.getByRole('row').filter({ hasText: 'client-portal@example.test' }),
+    ).toBeVisible();
+    expect(
+      requests.filter((entry) => entry.path === '/v1/admin/users' && entry.method === 'POST').at(-1)
+        ?.body,
+    ).toMatchObject({
+      clientId: 'client-qa',
+      roleIds: ['role-client'],
+      email: 'client-portal@example.test',
+    });
+    await page.getByRole('button', { name: 'Ocultar link', exact: true }).click();
+
     await page.getByRole('button', { name: 'Atualizar permissões padrão' }).click();
     await expect
       .poll(() => requests.filter((request) => request.path.endsWith('/reconcile')).length)
@@ -345,9 +431,13 @@ for (const viewport of [
       });
     }
     await reportSelect.selectOption('receivables-due');
+    rejectNextExport = true;
+    await page.getByRole('button', { name: 'Exportar CSV' }).click();
+    const retryExport = page.getByRole('button', { name: 'Tentar exportar novamente' });
+    await expect(retryExport).toBeVisible();
     const [download] = await Promise.all([
       page.waitForEvent('download', { timeout: 10_000 }),
-      page.getByRole('button', { name: 'Exportar CSV' }).click(),
+      retryExport.click(),
     ]);
     expect(download.suggestedFilename()).toBe('livio-receivables-due.csv');
     expect(await download.failure()).toBeNull();

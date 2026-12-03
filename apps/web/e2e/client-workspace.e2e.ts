@@ -13,6 +13,7 @@ for (const viewport of [
     const requests: Array<{ method: string; path: string; body?: Record<string, unknown> }> = [];
     const documentUploads: string[] = [];
     const ocrAssetsLoaded = new Set<string>();
+    let archived = false;
     let identityImageData = '';
     page.on('requestfinished', (request) => {
       const path = new URL(request.url()).pathname;
@@ -65,6 +66,7 @@ for (const viewport of [
               'clients:view',
               'clients:create',
               'clients:update',
+              'clients:delete',
               'contracts:view',
               'contracts:create',
               'receivables:view',
@@ -87,14 +89,13 @@ for (const viewport of [
           monthlyReceivables: [],
         };
       } else if (path === '/v1/clients' && method === 'GET') {
-        result = {
-          items: requests.some((item) => item.path === '/v1/clients' && item.method === 'POST')
-            ? [client]
-            : [],
-          total: requests.some((item) => item.path === '/v1/clients' && item.method === 'POST')
-            ? 1
-            : 0,
-        };
+        const created = requests.some(
+          (item) => item.path === '/v1/clients' && item.method === 'POST',
+        );
+        const requestsArchived =
+          new URL(route.request().url()).searchParams.get('state') === 'archived';
+        const items = created && archived === requestsArchived ? [client] : [];
+        result = { items, total: items.length };
       } else if (path === '/v1/clients' && method === 'POST') {
         Object.assign(client, body);
         result = client;
@@ -130,10 +131,22 @@ for (const viewport of [
       } else if (path === '/v1/clients/client-qa' && method === 'PATCH') {
         Object.assign(client, body);
         result = client;
+      } else if (path === '/v1/clients/client-qa' && method === 'DELETE') {
+        archived = true;
+        requests.push({ method, path });
+        await route.fulfill({ status: 204 });
+        return;
+      } else if (path === '/v1/clients/client-qa/reactivate' && method === 'PATCH') {
+        archived = false;
+        requests.push({ method, path });
+        await route.fulfill({ status: 204 });
+        return;
       } else if (path === '/v1/clients/client-qa/contacts' && method === 'POST') {
         const contact = { id: 'contact-qa', ...body };
         contacts.push(contact);
         result = contact;
+      } else if (path === '/v1/clients/client-qa/contacts/contact-qa' && method === 'PATCH') {
+        result = Object.assign(contacts[0]!, body);
       } else if (path === '/v1/finance/service-catalog' && method === 'GET') {
         result = serviceCatalog;
       } else if (path === '/v1/finance/service-catalog' && method === 'POST') {
@@ -182,6 +195,10 @@ for (const viewport of [
         };
         documents.unshift(document);
         result = document;
+      } else if (path === '/v1/documents/identification-scan' && method === 'POST') {
+        requests.push({ method, path });
+        await route.fulfill({ status: 204 });
+        return;
       } else if (path === '/v1/documents' && method === 'POST') {
         const formData = request.postData() ?? '';
         documentUploads.push(formData);
@@ -555,7 +572,18 @@ for (const viewport of [
     await contactForm.getByLabel('Nome da pessoa').fill('Representante QA');
     await contactForm.getByRole('button', { name: 'Salvar contato' }).click();
     await expect(page.getByText('Contato adicionado.')).toBeVisible();
-    await expect(page.getByText('Representante QA')).toBeVisible();
+    await expect(page.getByText('Representante QA', { exact: true })).toBeVisible();
+    await page.getByText('Editar contato de Representante QA', { exact: true }).click();
+    const contactEdit = page.getByRole('form', { name: 'Editar contato de Representante QA' });
+    await contactEdit.getByLabel('Telefone').fill('0000-1111');
+    await contactEdit.getByLabel('Contato principal').check();
+    await contactEdit.getByRole('button', { name: 'Salvar alterações do contato' }).click();
+    await expect(page.getByText('Contato atualizado.')).toBeVisible();
+    await expect(page.getByText('Representante QA · principal', { exact: true })).toBeVisible();
+    expect(
+      requests.find((request) => request.method === 'PATCH' && request.path.endsWith('/contact-qa'))
+        ?.body,
+    ).toMatchObject({ phone: '0000-1111', email: null, isPrimary: true });
 
     const messageForm = page.locator('form').filter({
       has: page.getByRole('button', {
@@ -616,5 +644,31 @@ for (const viewport of [
         .slice(0, 10),
     }));
     expect(layout.width, JSON.stringify(layout.offenders)).toBeLessThanOrEqual(viewport.width);
+    const archive = page.getByRole('button', { name: 'Arquivar cliente' });
+    page.once('dialog', (dialog) => void dialog.dismiss());
+    await archive.click();
+    expect(archived).toBe(false);
+    page.once('dialog', (dialog) => void dialog.accept());
+    await archive.click();
+    await expect(page.getByRole('status').filter({ hasText: 'Cliente arquivado.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Clientes', exact: true })).toBeVisible();
+    expect(archived).toBe(true);
+    await expect(page.getByText('Nenhum cliente ativo encontrado', { exact: true })).toBeVisible();
+    const state = page.getByLabel('Situação dos clientes');
+    await state.selectOption('archived');
+    const reactivate = page.getByRole('button', { name: 'Reativar', exact: true });
+    page.once('dialog', (dialog) => void dialog.dismiss());
+    await reactivate.click();
+    expect(archived).toBe(true);
+    page.once('dialog', (dialog) => void dialog.accept());
+    await reactivate.click();
+    await expect(page.getByRole('status').filter({ hasText: 'Cliente reativado.' })).toBeVisible();
+    await expect(page.getByText('Nenhum cliente arquivado', { exact: true })).toBeVisible();
+    expect(archived).toBe(false);
+    await state.selectOption('active');
+    await page.getByRole('button', { name: 'Abrir', exact: true }).click();
+    await expect(
+      page.getByRole('heading', { name: String(client.displayName), exact: true }),
+    ).toBeVisible();
   });
 }

@@ -27,6 +27,20 @@ describe('HTTPS scanner contract', () => {
       scanHttps(Buffer.from('test'), 'https://scanner.example', 'x'.repeat(32), 500),
     ).rejects.toMatchObject({ status: 503 });
   });
+  it('reports an upstream 503 without retrying or exposing response data', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(new Response('private-provider-details', { status: 503 }));
+    vi.stubGlobal('fetch', fetch);
+    await expect(
+      scanHttps(Buffer.from('test'), 'https://scanner.example', 'x'.repeat(32), 500),
+    ).rejects.toMatchObject({
+      status: 503,
+      response: { dependency: 'scanner', phase: 'upstream_http', upstreamStatus: 503 },
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('fails closed without leaking transport errors', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('secret')));
     await expect(

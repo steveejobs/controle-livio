@@ -45,13 +45,19 @@ export class SupabaseAdminService {
     return { user: data.user };
   }
 
-  async recoveryLink(email: string): Promise<string> {
+  async recoveryLink(authUserId: string): Promise<string> {
+    const { data: identity, error: identityError } =
+      await this.client.auth.admin.getUserById(authUserId);
+    const email = identity.user?.email;
+    if (identityError || identity.user?.id !== authUserId || !email) {
+      throw new ServiceUnavailableException('Não foi possível verificar a conta no Supabase Auth');
+    }
     const { data, error } = await this.client.auth.admin.generateLink({
       type: 'recovery',
       email,
       options: { redirectTo: this.redirectTo },
     });
-    if (error || !data.properties.hashed_token)
+    if (error || data.user?.id !== authUserId || !data.properties?.hashed_token)
       throw new ServiceUnavailableException(
         'Não foi possível gerar o link de redefinição de senha',
       );

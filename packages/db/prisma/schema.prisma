@@ -303,6 +303,7 @@ model OrganizationMember {
   userId         String                   @unique @map("user_id") @db.Uuid
   clientId       String?                  @map("client_id") @db.Uuid
   status         UserStatus               @default(INVITED)
+  sessionsValidAfter DateTime?             @map("sessions_valid_after") @db.Timestamptz(6)
   createdAt      DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
   organization   Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -1173,6 +1174,7 @@ model CalendarEvent {
   allDay          Boolean      @default(false) @map("all_day")
   attendees       Json         @default("[]")
   recurrenceRule  String?      @map("recurrence_rule") @db.VarChar(500)
+  recurrenceState Json?       @map("recurrence_state")
   reminderMinutes Int[]        @default([60, 30, 10]) @map("reminder_minutes")
   createdById     String       @map("created_by_id") @db.Uuid
   createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)

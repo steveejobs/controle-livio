@@ -3,6 +3,7 @@
 import { MAX_DOCUMENT_UPLOAD_SIZE_MB } from '@livio/shared';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../lib/api';
+import { DocumentVersions } from '../documents/document-versions';
 import { addMonths, decimalToCents, formatDate, formatMoney, splitAmount } from '../shared/format';
 import {
   feeModelLabel,
@@ -29,6 +30,33 @@ const attachableDocumentTypes = documentTypes.filter(
 
 const onboardingSteps = ['Cadastro', 'Financeiro', 'Honorários', 'Documentos'] as const;
 
+function ContactFields({ contact }: { contact?: ClientOverview['contacts'][number] }) {
+  return (
+    <>
+      <label>
+        Nome da pessoa
+        <input required name="name" autoComplete="name" defaultValue={contact?.name} />
+      </label>
+      <label>
+        Relação ou função
+        <input name="role" placeholder="Ex.: representante legal" defaultValue={contact?.role} />
+      </label>
+      <label>
+        E-mail
+        <input name="email" type="email" autoComplete="email" defaultValue={contact?.email} />
+      </label>
+      <label>
+        Telefone
+        <input name="phone" autoComplete="tel" defaultValue={contact?.phone} />
+      </label>
+      <label className="check">
+        <input name="isPrimary" type="checkbox" defaultChecked={contact?.isPrimary} /> Contato
+        principal
+      </label>
+    </>
+  );
+}
+
 function ClientPanel({
   title,
   children,
@@ -49,6 +77,7 @@ function ClientPanel({
 export function ClientDetail({
   clientId,
   onBack,
+  onArchived,
   permissions,
   initialFeedback,
   startGuidedOnboarding = false,
@@ -56,6 +85,7 @@ export function ClientDetail({
 }: {
   clientId: string;
   onBack: () => void;
+  onArchived: () => void;
   permissions: readonly string[];
   startGuidedOnboarding?: boolean;
   onGuidedOnboardingComplete?: () => void;
@@ -83,6 +113,7 @@ export function ClientDetail({
     attachableDocumentTypes[0]!.label,
   );
   const canUpdateClient = permissions.includes('clients:update');
+  const canArchiveClient = permissions.includes('clients:delete');
   const canAddContact = permissions.includes('clients:create');
   const canUpload = permissions.includes('documents:create');
   const canViewDocuments = permissions.includes('documents:view');
@@ -125,13 +156,13 @@ export function ClientDetail({
     onGuidedOnboardingComplete?.();
   };
 
-  const run = async (action: () => Promise<unknown>, message: string) => {
+  const run = async (action: () => Promise<unknown>, message: string, refresh = true) => {
     setSaving(true);
     setFeedback(undefined);
     try {
       await action();
       setFeedback(message);
-      reload();
+      if (refresh) reload();
       return true;
     } catch (caught) {
       setFeedback(
@@ -231,26 +262,46 @@ export function ClientDetail({
     });
   };
 
-  const addContact = (event: FormEvent<HTMLFormElement>) => {
+  const saveContact = (event: FormEvent<HTMLFormElement>, contactId?: string) => {
     event.preventDefault();
     const target = event.currentTarget;
     const form = new FormData(target);
+    const emptyValue = contactId ? null : undefined;
     void run(
       () =>
-        api(`/clients/${clientId}/contacts`, {
-          method: 'POST',
+        api(`/clients/${clientId}/contacts${contactId ? `/${contactId}` : ''}`, {
+          method: contactId ? 'PATCH' : 'POST',
           body: JSON.stringify({
-            name: String(form.get('name')),
-            role: String(form.get('role') || '') || undefined,
-            email: String(form.get('email') || '') || undefined,
-            phone: String(form.get('phone') || '') || undefined,
+            name: String(form.get('name')).trim(),
+            role: String(form.get('role') || '').trim() || emptyValue,
+            email: String(form.get('email') || '').trim() || emptyValue,
+            phone: String(form.get('phone') || '').trim() || emptyValue,
             isPrimary: form.get('isPrimary') === 'on',
           }),
         }),
-      'Contato adicionado.',
+      contactId ? 'Contato atualizado.' : 'Contato adicionado.',
     ).then((succeeded) => {
-      if (succeeded) target.reset();
+      if (succeeded) {
+        if (contactId) {
+          const editor = target.closest('details');
+          if (editor) {
+            editor.open = false;
+            editor.querySelector('summary')?.focus();
+          }
+        } else target.reset();
+      }
     });
+  };
+
+  const archive = async () => {
+    if (!window.confirm(`Arquivar “${data.client.displayName}”? O cadastro sairá da lista ativa.`))
+      return;
+    const archived = await run(
+      () => api(`/clients/${clientId}`, { method: 'DELETE' }),
+      'Cliente arquivado.',
+      false,
+    );
+    if (archived) onArchived();
   };
 
   const createContract = (event: FormEvent<HTMLFormElement>) => {
@@ -487,9 +538,21 @@ export function ClientDetail({
             {' · '}Dados, financeiro e documentos do cliente em um só lugar.
           </span>
         </div>
-        <button className="secondary compact-action" onClick={onBack}>
-          Voltar à lista
-        </button>
+        <div className="form-actions">
+          <button className="secondary compact-action" onClick={onBack}>
+            Voltar à lista
+          </button>
+          {canArchiveClient && (
+            <button
+              className="secondary compact-action"
+              type="button"
+              disabled={saving}
+              onClick={() => void archive()}
+            >
+              Arquivar cliente
+            </button>
+          )}
+        </div>
       </header>
       {feedback && (
         <div
@@ -764,6 +827,11 @@ export function ClientDetail({
                 </button>
               )}
             </form>
+            <WhatsAppCollection
+              client={data.client}
+              contacts={data.contacts}
+              purpose="registration"
+            />
           </ClientPanel>
 
           <ClientPanel title="Contatos">
@@ -778,6 +846,21 @@ export function ClientDetail({
                     <span>
                       {item.role || 'Contato'} · {item.email || item.phone || 'Sem canal informado'}
                     </span>
+                    {canUpdateClient && (
+                      <details className="optional-fields contact-entry">
+                        <summary>{`Editar contato de ${item.name}`}</summary>
+                        <form
+                          className="stack-form compact-form"
+                          aria-label={`Editar contato de ${item.name}`}
+                          onSubmit={(event) => saveContact(event, item.id)}
+                        >
+                          <ContactFields contact={item} />
+                          <button className="secondary" disabled={saving}>
+                            Salvar alterações do contato
+                          </button>
+                        </form>
+                      </details>
+                    )}
                   </article>
                 ))
               ) : (
@@ -792,26 +875,8 @@ export function ClientDetail({
                   formulário para alguém ligado a ele, como representante, familiar ou responsável
                   financeiro.
                 </p>
-                <form className="stack-form compact-form" onSubmit={addContact}>
-                  <label>
-                    Nome da pessoa
-                    <input required name="name" autoComplete="name" />
-                  </label>
-                  <label>
-                    Relação ou função
-                    <input name="role" placeholder="Ex.: representante legal" />
-                  </label>
-                  <label>
-                    E-mail
-                    <input name="email" type="email" autoComplete="email" />
-                  </label>
-                  <label>
-                    Telefone
-                    <input name="phone" autoComplete="tel" />
-                  </label>
-                  <label className="check">
-                    <input name="isPrimary" type="checkbox" /> Contato principal
-                  </label>
+                <form className="stack-form compact-form" onSubmit={(event) => saveContact(event)}>
+                  <ContactFields />
                   <button className="secondary" disabled={saving}>
                     Salvar contato
                   </button>
@@ -1237,20 +1302,21 @@ export function ClientDetail({
             </div>
             <div className="record-list">
               {data.documents.map((item) => (
-                <button
-                  className="record-button"
-                  key={item.id}
-                  onClick={() => void openDocument(item.id)}
-                >
-                  <strong>{item.title}</strong>
-                  <span>
-                    {item.category || 'Documento'} ·{' '}
-                    {item.visibility === 'CLIENT' ? 'visível ao cliente' : 'interno'}
-                    {item.contractId
-                      ? ` · ${data.contracts.find((contract) => contract.id === item.contractId)?.number ?? 'contrato relacionado'}`
-                      : ''}
-                  </span>
-                </button>
+                <div key={item.id}>
+                  <button className="record-button" onClick={() => void openDocument(item.id)}>
+                    <strong>{item.title}</strong>
+                    <span>
+                      {item.category || 'Documento'} ·{' '}
+                      {item.visibility === 'CLIENT' ? 'visível ao cliente' : 'interno'}
+                      {item.contractId
+                        ? ` · ${data.contracts.find((contract) => contract.id === item.contractId)?.number ?? 'contrato relacionado'}`
+                        : ''}
+                    </span>
+                  </button>
+                  {item.title.startsWith('Gerado automaticamente ·') && (
+                    <DocumentVersions documentId={item.id} />
+                  )}
+                </div>
               ))}
             </div>
             {canUpload && (

@@ -7,6 +7,8 @@ import { Empty, Loading, Notice, Title } from '../shared/crm-ui';
 import { ClientSelectField } from '../shared/client-select-field';
 import { LoadMore } from '../shared/load-more';
 import { usePaginatedData } from '../shared/use-paginated-data';
+import { MatterConversion } from './matter-conversion';
+import { MatterRecordActions } from './matter-record-actions';
 
 type Client = {
   id: string;
@@ -18,6 +20,7 @@ type Matter = {
   reference: string;
   title: string;
   status: string;
+  lostReason?: string | null;
   priority: string;
   client?: { id: string; displayName: string };
   responsibleLawyer?: ResponsibleLawyer | null;
@@ -81,19 +84,34 @@ const matchesPipelineKind = (
   return typeof kind === 'string' ? kind === candidate : kind.includes(candidate);
 };
 
+function isConvertible(matter: Matter) {
+  return (
+    matter.pipeline?.kind === 'COMMERCIAL' &&
+    (matter.status === 'LEAD' || matter.status === 'ACTIVE') &&
+    !matter.lostReason
+  );
+}
+
 export function MatterBoard({
   kind,
   title,
   permissions,
+  clientRestricted = false,
+  selectedMatterId,
+  onSelectMatter,
 }: {
   kind?: PipelineKindFilter;
   title: string;
   permissions: readonly string[];
+  clientRestricted?: boolean;
+  selectedMatterId?: string;
+  onSelectMatter?: (id: string | undefined) => void;
 }) {
   const canViewPipelines = permissions.includes('pipelines:view');
   const canViewClients = permissions.includes('clients:view');
   const canCreate = permissions.includes('matters:create');
   const canMove = permissions.includes('matters:update');
+  const canConvert = canMove && canViewPipelines && !clientRestricted;
   const description = Array.isArray(kind)
     ? 'Acompanhe oportunidades e processos jurídicos em seus respectivos fluxos.'
     : kind === 'COMMERCIAL'
@@ -127,7 +145,9 @@ export function MatterBoard({
   } = usePaginatedData<Matter>('/matters');
   const [moving, setMoving] = useState<string>();
   const [feedback, setFeedback] = useState<string>();
-  const [timelineMatterId, setTimelineMatterId] = useState<string>();
+  const [localMatterId, setLocalMatterId] = useState<string>();
+  const timelineMatterId = onSelectMatter ? selectedMatterId : localMatterId;
+  const setTimelineMatterId = onSelectMatter ?? setLocalMatterId;
   const filtered = useMemo(
     () => matters?.items.filter((item) => matchesPipelineKind(kind, item.pipeline?.kind)) ?? [],
     [matters, kind],
@@ -154,6 +174,28 @@ export function MatterBoard({
   const selectedPipelines = (pipelines ?? []).filter((pipeline) =>
     matchesPipelineKind(kind, pipeline.kind),
   );
+  const conversionDestinations = (pipelines ?? []).filter(
+    (pipeline) => pipeline.kind === 'LEGAL' && pipeline.stages.length > 0,
+  );
+  const convert = async (matter: Matter, pipelineId: string) => {
+    if (moving || !canConvert || !isConvertible(matter)) return;
+    setMoving(matter.id);
+    setFeedback(undefined);
+    try {
+      await api(`/matters/${matter.id}/conversion`, {
+        method: 'POST',
+        body: JSON.stringify({ pipelineId }),
+      });
+      setFeedback('Oportunidade convertida em processo jurídico.');
+      await reload();
+    } catch (caught) {
+      setFeedback(
+        `Erro: ${caught instanceof ApiError ? caught.message : 'conversão não concluída'}`,
+      );
+    } finally {
+      setMoving(undefined);
+    }
+  };
   const isUnifiedCrm = Array.isArray(kind);
   const createPipeline = selectedPipelines.find((pipeline) => pipeline.id === createPipelineId);
   const createKind = createPipeline?.kind ?? (typeof kind === 'string' ? kind : undefined);
@@ -272,20 +314,13 @@ export function MatterBoard({
   };
   const assignToPipeline = async (matter: Matter, pipelineId: string) => {
     const pipeline = selectedPipelines.find((item) => item.id === pipelineId);
-    const firstStage = pipeline
-      ? [...pipeline.stages].sort((a, b) => a.position - b.position)[0]
-      : undefined;
-    if (!pipeline || !firstStage || moving) return;
+    if (!pipeline || !pipeline.stages.length || moving) return;
     setMoving(matter.id);
     setFeedback(undefined);
     try {
       await api(`/matters/${matter.id}`, {
         method: 'PATCH',
         body: JSON.stringify({ pipelineId: pipeline.id }),
-      });
-      await api(`/matters/${matter.id}/stage-movements`, {
-        method: 'POST',
-        body: JSON.stringify({ toStageId: firstStage.id }),
       });
       setFeedback(`Processo movido para ${pipeline.name}.`);
       await reload();
@@ -336,7 +371,18 @@ export function MatterBoard({
         </div>
       )}
       {timelineMatterId && (
-        <MatterTimelinePanel id={timelineMatterId} onClose={() => setTimelineMatterId(undefined)} />
+        <MatterTimelinePanel
+          key={timelineMatterId}
+          id={timelineMatterId}
+          canUpdate={canMove}
+          canArchive={permissions.includes('matters:delete')}
+          onClose={() => setTimelineMatterId(undefined)}
+          onArchived={(archivedId) => {
+            if (timelineMatterId === archivedId) setTimelineMatterId(undefined);
+            setFeedback('Processo arquivado.');
+            reload();
+          }}
+        />
       )}
       {showForm && canCreate && (
         <form className="surface form-grid" onSubmit={create}>
@@ -662,6 +708,14 @@ export function MatterBoard({
                                 </select>
                               </>
                             )}
+                            {canConvert && isConvertible(matter) && (
+                              <MatterConversion
+                                title={matter.title}
+                                destinations={conversionDestinations}
+                                busy={Boolean(moving)}
+                                onConvert={(pipelineId) => convert(matter, pipelineId)}
+                              />
+                            )}
                           </article>
                         ))}
                     </div>
@@ -674,10 +728,13 @@ export function MatterBoard({
               title="Processos sem etapa configurada"
               matters={mattersWithoutConfiguredStage}
               canUpdate={canMove}
+              canConvert={canConvert}
               moving={moving}
               update={update}
               pipelines={selectedPipelines}
               assignToPipeline={assignToPipeline}
+              conversionDestinations={conversionDestinations}
+              convert={convert}
               onOpenTimeline={setTimelineMatterId}
             />
           )}
@@ -687,10 +744,13 @@ export function MatterBoard({
           title="Processos cadastrados"
           matters={filtered}
           canUpdate={canMove}
+          canConvert={canConvert}
           moving={moving}
           update={update}
           pipelines={selectedPipelines}
           assignToPipeline={assignToPipeline}
+          conversionDestinations={conversionDestinations}
+          convert={convert}
           onOpenTimeline={setTimelineMatterId}
         />
       ) : (
@@ -714,19 +774,25 @@ function MatterFallbackTable({
   title,
   matters,
   canUpdate,
+  canConvert,
   moving,
   update,
   pipelines,
   assignToPipeline,
+  conversionDestinations,
+  convert,
   onOpenTimeline,
 }: {
   title: string;
   matters: Matter[];
   canUpdate: boolean;
+  canConvert: boolean;
   moving?: string;
   update: (matter: Matter, changes: Record<string, unknown>) => Promise<void>;
   pipelines: Pipeline[];
   assignToPipeline: (matter: Matter, pipelineId: string) => Promise<void>;
+  conversionDestinations: Pipeline[];
+  convert: (matter: Matter, pipelineId: string) => Promise<void>;
   onOpenTimeline: (matterId: string) => void;
 }) {
   return (
@@ -812,6 +878,14 @@ function MatterFallbackTable({
                 <button className="table-action" onClick={() => onOpenTimeline(matter.id)}>
                   Linha do tempo
                 </button>
+                {canConvert && isConvertible(matter) && (
+                  <MatterConversion
+                    title={matter.title}
+                    destinations={conversionDestinations}
+                    busy={Boolean(moving)}
+                    onConvert={(pipelineId) => convert(matter, pipelineId)}
+                  />
+                )}
               </td>
             </tr>
           ))}
@@ -821,7 +895,19 @@ function MatterFallbackTable({
   );
 }
 
-function MatterTimelinePanel({ id, onClose }: { id: string; onClose: () => void }) {
+function MatterTimelinePanel({
+  id,
+  canUpdate,
+  canArchive,
+  onClose,
+  onArchived,
+}: {
+  id: string;
+  canUpdate: boolean;
+  canArchive: boolean;
+  onClose: () => void;
+  onArchived: (id: string) => void;
+}) {
   const { data, error, reload } = useLoad<MatterTimeline>(`/matters/${id}/timeline`);
   return (
     <section className="surface matter-timeline" aria-labelledby="matter-timeline-title">
@@ -844,6 +930,15 @@ function MatterTimelinePanel({ id, onClose }: { id: string; onClose: () => void 
         <div role="alert" className="notice notice-error">
           {error.message} <button onClick={reload}>Tentar novamente</button>
         </div>
+      )}
+      {data?.matter && (
+        <MatterRecordActions
+          id={id}
+          title={data.matter.title}
+          canUpdate={canUpdate}
+          canArchive={canArchive}
+          onArchived={onArchived}
+        />
       )}
       {!data && !error ? (
         <Loading />

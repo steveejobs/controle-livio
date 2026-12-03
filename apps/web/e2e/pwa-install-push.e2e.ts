@@ -9,7 +9,7 @@ test('the install prompt is retained and the service worker is served', async ({
     }),
   );
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Bem-vindo de volta' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Entrar', exact: true })).toBeVisible();
 
   await page.evaluate(() => {
     const installWindow = window as Window & { __installPromptCalled?: boolean };
@@ -147,7 +147,7 @@ test('push alerts can be enabled and disabled for this browser', async ({ page }
     .getByRole('button', { name: 'Notificações', exact: true });
   await expect(notificationsTab).toBeVisible();
   await notificationsTab.click();
-  await expect(page.getByRole('heading', { name: 'Notificações do Lívio' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Notificações do Little Bird' })).toBeVisible();
   await page.getByRole('button', { name: 'Ativar notificações neste dispositivo' }).click();
   await expect(
     page.getByRole('status').filter({ hasText: 'Ativas neste dispositivo.' }),

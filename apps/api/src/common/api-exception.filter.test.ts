@@ -1,4 +1,8 @@
-import { PayloadTooLargeException, type ArgumentsHost } from '@nestjs/common';
+import {
+  PayloadTooLargeException,
+  ServiceUnavailableException,
+  type ArgumentsHost,
+} from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { Prisma } from '@livio/db';
 import { ApiExceptionFilter, sanitizeRequestPath } from './api-exception.filter';
@@ -75,6 +79,52 @@ describe('API error path sanitization', () => {
       expect(serialized).not.toContain(secret);
     }
     expect(json).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 500 }));
+  });
+  it('provides a safe scanner outage message and logs only the classification', () => {
+    const error = vi.fn();
+    const json = vi.fn();
+    const response = { status: vi.fn().mockReturnValue({ json }) };
+    const host = {
+      switchToHttp: () => ({
+        getRequest: () => ({
+          originalUrl: '/v1/documents',
+          headers: {},
+          id: 'scanner-failure',
+          log: { error },
+        }),
+        getResponse: () => response,
+      }),
+    } as unknown as ArgumentsHost;
+    new ApiExceptionFilter().catch(
+      new ServiceUnavailableException({
+        dependency: 'scanner',
+        phase: 'upstream_http',
+        upstreamStatus: 503,
+        message: 'private-provider-details',
+      }),
+      host,
+    );
+    expect(response.status).toHaveBeenCalledWith(503);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'service_unavailable',
+        message:
+          'A varredura de segurança está temporariamente indisponível. Tente novamente em instantes.',
+      }),
+    );
+    expect(error).toHaveBeenCalledWith(
+      {
+        requestId: 'scanner-failure',
+        statusCode: 503,
+        dependency: 'scanner',
+        phase: 'upstream_http',
+        upstreamStatus: 503,
+      },
+      'Falha não tratada',
+    );
+    expect(JSON.stringify([error.mock.calls, json.mock.calls])).not.toContain(
+      'private-provider-details',
+    );
   });
   it('redacts public signature tokens and omits query strings', () => {
     expect(sanitizeRequestPath('/v1/public/signatures/synthetic-token/sign?return=secret')).toBe(

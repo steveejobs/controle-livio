@@ -70,6 +70,82 @@ describe('ClientsService.create', () => {
   });
 });
 
+describe('ClientsService.reactivate', () => {
+  const id = 'client-archived';
+  const where = { id, organizationId: actor.organizationId };
+  const deletedAt = new Date('2026-11-30T12:00:00Z');
+
+  function setup(before: { deletedAt: Date | null } | null, count = 1) {
+    const transaction = {
+      client: {
+        findFirst: vi.fn().mockResolvedValue(before),
+        updateMany: vi.fn().mockResolvedValue({ count }),
+      },
+    };
+    const prisma = {
+      $transaction: vi.fn((operation: (tx: typeof transaction) => unknown) =>
+        operation(transaction),
+      ),
+    };
+    const audit = { record: vi.fn() };
+    return {
+      transaction,
+      prisma,
+      audit,
+      service: new ClientsService(prisma as never, audit as never),
+    };
+  }
+
+  it('reativa e audita o mesmo cadastro dentro de uma transação', async () => {
+    const { service, transaction, audit } = setup({ deletedAt });
+    await service.reactivate(actor, id);
+    expect(transaction.client.findFirst).toHaveBeenCalledWith({
+      where,
+      select: { deletedAt: true },
+    });
+    expect(transaction.client.updateMany).toHaveBeenCalledWith({
+      where: { ...where, deletedAt },
+      data: { deletedAt: null },
+    });
+    expect(audit.record).toHaveBeenCalledWith(
+      transaction,
+      expect.objectContaining({
+        action: 'UPDATE',
+        resourceId: id,
+        metadata: { operation: 'REACTIVATE' },
+      }),
+    );
+  });
+
+  it('nega consulta de arquivados e reativação pelo portal', async () => {
+    const { service, prisma } = setup({ deletedAt });
+    const portal = { ...actor, clientId: id, permissions: ['clients:update'] as const };
+    const portalActor = { ...portal, permissions: [...portal.permissions] };
+    await expect(service.reactivate(portalActor, id)).rejects.toMatchObject({ status: 403 });
+    await expect(
+      service.list(portalActor, { state: 'archived', page: 1, pageSize: 25 }),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('não grava nem audita quando o cadastro já está ativo ou não pertence ao escritório', async () => {
+    const active = setup({ deletedAt: null });
+    const unavailable = setup(null);
+    await expect(active.service.reactivate(actor, id)).resolves.toBeUndefined();
+    await expect(unavailable.service.reactivate(actor, id)).rejects.toMatchObject({ status: 404 });
+    for (const scenario of [active, unavailable]) {
+      expect(scenario.transaction.client.updateMany).not.toHaveBeenCalled();
+      expect(scenario.audit.record).not.toHaveBeenCalled();
+    }
+  });
+
+  it('não registra reativação falsa quando outro pedido alterou o arquivamento', async () => {
+    const { service, audit } = setup({ deletedAt }, 0);
+    await expect(service.reactivate(actor, id)).rejects.toMatchObject({ status: 409 });
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+});
+
 describe('ClientsService.overview', () => {
   it('agrupa as consultas autorizadas em uma transação para reutilizar uma conexão', async () => {
     const findFirst = vi.fn().mockResolvedValue({

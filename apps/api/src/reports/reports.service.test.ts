@@ -9,6 +9,31 @@ const actor: AuthenticatedActor = {
   permissions: ['reports:view'],
 };
 
+describe('ReportsService contratos vigentes', () => {
+  it('restringe situação e vigência no escritório, preservando valores e moedas por contrato', async () => {
+    const findMany = vi.fn().mockResolvedValue([
+      { currency: 'USD', fixedAmount: new Prisma.Decimal('103.1925') },
+      { currency: 'BRL', fixedAmount: new Prisma.Decimal('75.00') },
+    ]);
+    const service = new ReportsService({ contract: { findMany } } as never);
+    const result = await service.activeContracts(actor);
+    const where = findMany.mock.calls[0]?.[0].where;
+    expect(where).toMatchObject({
+      organizationId: 'org-a',
+      status: 'ACTIVE',
+      AND: [
+        { OR: [{ startsAt: null }, { startsAt: { lte: expect.any(Date) } }] },
+        { OR: [{ endsAt: null }, { endsAt: { gte: expect.any(Date) } }] },
+      ],
+    });
+    expect(where.AND[0].OR[1].startsAt.lte).toEqual(where.AND[1].OR[1].endsAt.gte);
+    expect(result.rows).toEqual([
+      { currency: 'USD', fixedAmount: '103.1925' },
+      { currency: 'BRL', fixedAmount: '75.00' },
+    ]);
+  });
+});
+
 describe('ReportsService fluxo de caixa', () => {
   it('separa recebimentos confirmados, despesas pagas e previsões sem arredondar Decimal', async () => {
     const queryRaw = vi.fn().mockResolvedValue([
@@ -67,11 +92,18 @@ describe('ReportsService fluxo de caixa', () => {
     expect(queryRaw).toHaveBeenCalledOnce();
   });
 
-  it('mantém recebimentos como caixa efetivo e inclui somente pagamentos confirmados', async () => {
+  it('separa recebimentos confirmados por moeda e preserva a precisão do ledger', async () => {
     const queryRaw = vi.fn().mockResolvedValue([
       {
         period: new Date('2026-10-01T00:00:00.000Z'),
+        currency: 'BRL',
         amount: new Prisma.Decimal('45.6789'),
+        payments: 1,
+      },
+      {
+        period: new Date('2026-10-01T00:00:00.000Z'),
+        currency: 'USD',
+        amount: new Prisma.Decimal('17.0001'),
         payments: 1,
       },
     ]);
@@ -83,10 +115,16 @@ describe('ReportsService fluxo de caixa', () => {
         to: new Date('2026-11-01T00:00:00.000Z'),
         groupBy: 'month',
       }),
-    ).resolves.toMatchObject({ basis: 'recebimento/caixa', rows: [{ amount: '45.68' }] });
+    ).resolves.toMatchObject({
+      basis: 'recebimento/caixa',
+      rows: [
+        { currency: 'BRL', amount: '45.6789' },
+        { currency: 'USD', amount: '17.0001' },
+      ],
+    });
     const query = queryRaw.mock.calls[0]?.[0];
     expect(query?.sql).toContain("status = 'CONFIRMED'");
-    expect(query?.sql).toContain('payments');
+    expect(query?.sql).toMatch(/GROUP BY\s+\w+,\s*currency/i);
   });
 
   it('calcula caixa real por cliente/processo apenas com alocações e despesas pagas do tenant', async () => {
@@ -120,5 +158,31 @@ describe('ReportsService fluxo de caixa', () => {
     expect(query?.sql).toContain('pa.reversed_at IS NULL');
     expect(query?.sql).toContain("p.status = 'CONFIRMED'");
     expect(query?.sql).toContain("status = 'PAID'");
+  });
+
+  it('inclui moeda nas linhas e nas chaves de agrupamento dos demais relatórios monetários', async () => {
+    const queryRaw = vi.fn().mockResolvedValue([]);
+    const service = new ReportsService({ $queryRaw: queryRaw } as never);
+    const range = {
+      from: new Date('2026-10-01'),
+      to: new Date('2026-11-01'),
+      groupBy: 'month',
+    } as const;
+
+    for (const report of [
+      'receivables-due',
+      'accrual',
+      'aging',
+      'delinquent-clients',
+      'revenue-by-lawyer',
+      'revenue-by-service',
+    ] as const) {
+      await service.run(actor, report, range);
+      expect(queryRaw.mock.lastCall?.[0].sql, report).toMatch(/GROUP BY[^\n]+\bcurrency\b/i);
+    }
+    for (const report of ['overdue', 'partial-payments', 'reconciliation'] as const) {
+      await service.run(actor, report);
+      expect(queryRaw.mock.lastCall?.[0].sql, report).toMatch(/SELECT[^\n]*\bcurrency\b/i);
+    }
   });
 });

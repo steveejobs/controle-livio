@@ -1,19 +1,12 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../lib/api';
 import { useApiData } from '../shared/use-api-data';
+import { PortalClientField } from './portal-client-field';
+import { RoleCreation } from './role-creation';
 import { StorageRecoveryPanel } from './storage-recovery-panel';
-
-type Role = { id: string; key: string; name: string };
-type User = {
-  id: string;
-  fullName?: string;
-  name?: string;
-  email: string;
-  status: string;
-  roles?: Array<{ role: Role }>;
-};
+import { UserRoleEditor, type AdminRole, type AdminUser } from './user-role-editor';
 
 export function TeamManagement({
   permissions,
@@ -22,11 +15,12 @@ export function TeamManagement({
   permissions: readonly string[];
   isAdministrator: boolean;
 }) {
-  const users = useApiData<User[]>('/admin/users');
+  const users = useApiData<AdminUser[]>('/admin/users');
   const canManageUsers = isAdministrator && permissions.includes('users:manage');
   const canViewRoles = permissions.includes('roles:view');
+  const canViewClients = permissions.includes('clients:view');
   const canManageRoles = isAdministrator && permissions.includes('roles:manage');
-  const roles = useApiData<Role[]>(canViewRoles ? '/admin/roles' : undefined);
+  const roles = useApiData<AdminRole[]>(canViewRoles ? '/admin/roles' : undefined);
   const accessAlerts = useApiData<{ enabled: boolean; times: string[]; timezone: string }>(
     isAdministrator ? '/admin/access-alerts' : undefined,
   );
@@ -37,6 +31,16 @@ export function TeamManagement({
   const [delivery, setDelivery] = useState<'LINK' | 'EMAIL'>('LINK');
   const [invitationUrl, setInvitationUrl] = useState<string>();
   const [recoveryUrl, setRecoveryUrl] = useState<string>();
+  const [inviteRoleId, setInviteRoleId] = useState('');
+  const [inviteClientId, setInviteClientId] = useState('');
+  const [editingUser, setEditingUser] = useState<AdminUser>();
+  const editorTrigger = useRef<HTMLButtonElement>(null);
+  const portalInvite = roles.data?.some(({ id, key }) => id === inviteRoleId && key === 'client');
+
+  const closeEditor = () => {
+    setEditingUser(undefined);
+    editorTrigger.current?.focus();
+  };
 
   useEffect(() => {
     if (!accessAlerts.data) return;
@@ -44,7 +48,7 @@ export function TeamManagement({
     setAlertTimes(accessAlerts.data.times.length ? accessAlerts.data.times : ['09:00']);
   }, [accessAlerts.data]);
 
-  const setStatus = async (user: User) => {
+  const setStatus = async (user: AdminUser) => {
     setBusy(true);
     setFeedback(undefined);
     try {
@@ -61,7 +65,7 @@ export function TeamManagement({
     }
   };
 
-  const createRecoveryLink = async (user: User) => {
+  const createRecoveryLink = async (user: AdminUser) => {
     setBusy(true);
     setFeedback(undefined);
     setRecoveryUrl(undefined);
@@ -107,7 +111,8 @@ export function TeamManagement({
         body: JSON.stringify({
           email: form.get('email'),
           fullName: form.get('fullName'),
-          roleIds: [form.get('roleId')],
+          roleIds: [inviteRoleId],
+          ...(portalInvite ? { clientId: inviteClientId } : {}),
           delivery,
         }),
       });
@@ -115,10 +120,12 @@ export function TeamManagement({
       setRecoveryUrl(undefined);
       setFeedback(
         result.invitationUrl
-          ? 'Acesso criado. Compartilhe o link de convite com o profissional para ele definir a senha.'
-          : 'Convite enviado. O profissional poderá definir a senha e entrar pelo login normal.',
+          ? 'Acesso criado. Compartilhe o link com a pessoa convidada para ela definir a senha.'
+          : 'Convite enviado. A pessoa convidada poderá definir a senha e entrar pelo login normal.',
       );
       target.reset();
+      setInviteRoleId('');
+      setInviteClientId('');
       users.reload();
     } catch (caught) {
       setFeedback(
@@ -149,19 +156,13 @@ export function TeamManagement({
     }
   };
 
-  const operationalRoles =
-    roles.data?.filter(
-      ({ key }) =>
-        ['lawyer', 'secretary', 'finance'].includes(key) ||
-        (isAdministrator && key === 'administrator'),
-    ) ?? [];
   return (
     <section>
       <header className="page-title">
         <div>
           <p>Administração</p>
           <h1>Equipe</h1>
-          <span>Convide profissionais e escolha o perfil de acesso adequado.</span>
+          <span>Convide profissionais ou clientes e defina seus perfis de acesso.</span>
         </div>
       </header>
       {feedback && (
@@ -179,22 +180,38 @@ export function TeamManagement({
             <input required name="fullName" minLength={2} />
           </label>
           <label>
-            E-mail profissional
+            E-mail
             <input required name="email" type="email" />
           </label>
           <label>
             Perfil de acesso
-            <select required name="roleId" defaultValue="">
+            <select
+              required
+              value={inviteRoleId}
+              onChange={(event) => {
+                setInviteRoleId(event.target.value);
+                setInviteClientId('');
+              }}
+              disabled={busy}
+            >
               <option value="" disabled>
                 Selecione
               </option>
-              {operationalRoles.map((role) => (
+              {roles.data?.map((role) => (
                 <option key={role.id} value={role.id}>
                   {role.name}
                 </option>
               ))}
             </select>
           </label>
+          {portalInvite && (
+            <PortalClientField
+              clientId={inviteClientId}
+              onSelect={setInviteClientId}
+              canViewClients={canViewClients}
+              disabled={busy}
+            />
+          )}
           <label>
             Como entregar o convite
             <select
@@ -206,11 +223,16 @@ export function TeamManagement({
             </select>
             <small>
               {delivery === 'LINK'
-                ? 'O profissional abre o link e escolhe a própria senha.'
+                ? 'A pessoa convidada abre o link e escolhe a própria senha.'
                 : 'O envio exige um provedor de e-mail configurado.'}
             </small>
           </label>
-          <button className="primary form-wide" disabled={busy || !operationalRoles.length}>
+          <button
+            className="primary form-wide"
+            disabled={
+              busy || !inviteRoleId || (portalInvite && (!canViewClients || !inviteClientId))
+            }
+          >
             {busy
               ? 'Criando acesso…'
               : delivery === 'LINK'
@@ -220,7 +242,7 @@ export function TeamManagement({
         </form>
       )}
       {invitationUrl && canManageUsers && (
-        <section className="surface form-grid" aria-label="Convite do profissional">
+        <section className="surface form-grid" aria-label="Convite de acesso">
           <div className="form-wide">
             <label htmlFor="team-invitation-url">Link de convite</label>
             <input
@@ -230,7 +252,7 @@ export function TeamManagement({
               onFocus={(event) => event.currentTarget.select()}
             />
             <small>
-              Compartilhe somente com o profissional convidado. O link permite definir a senha.
+              Compartilhe somente com a pessoa convidada. O link permite definir a senha.
             </small>
           </div>
           <div className="form-actions form-wide">
@@ -380,6 +402,20 @@ export function TeamManagement({
             <h2>Usuários cadastrados</h2>
           </div>
         </div>
+        {editingUser && canManageUsers && canViewRoles && roles.data && (
+          <UserRoleEditor
+            key={editingUser.id}
+            user={editingUser}
+            roles={roles.data}
+            canViewClients={canViewClients}
+            onCancel={closeEditor}
+            onSaved={() => {
+              closeEditor();
+              setFeedback('Perfis de acesso atualizados.');
+              users.reload();
+            }}
+          />
+        )}
         <div
           className="surface table-wrap"
           role="region"
@@ -389,7 +425,7 @@ export function TeamManagement({
           <table>
             <thead>
               <tr>
-                <th>Profissional</th>
+                <th>Nome</th>
                 <th>E-mail</th>
                 <th>Perfil de acesso</th>
                 <th>Status</th>
@@ -408,6 +444,20 @@ export function TeamManagement({
                   {canManageUsers && (
                     <td>
                       <div className="inline-control">
+                        {user.status === 'ACTIVE' &&
+                          canViewRoles &&
+                          Boolean(roles.data?.length) && (
+                            <button
+                              className="table-action"
+                              disabled={busy}
+                              onClick={(event) => {
+                                editorTrigger.current = event.currentTarget;
+                                setEditingUser(user);
+                              }}
+                            >
+                              Alterar perfis
+                            </button>
+                          )}
                         <button
                           className="table-action"
                           disabled={busy}
@@ -434,9 +484,17 @@ export function TeamManagement({
         </div>
       </section>
       {canManageRoles && (
-        <button className="secondary" disabled={busy} onClick={() => void reconcile()}>
-          Atualizar permissões padrão
-        </button>
+        <>
+          <RoleCreation
+            onCreated={(name) => {
+              setFeedback(`Perfil ${name} criado.`);
+              roles.reload();
+            }}
+          />
+          <button className="secondary" disabled={busy} onClick={() => void reconcile()}>
+            Atualizar permissões padrão
+          </button>
+        </>
       )}
       {isAdministrator && permissions.includes('storage_recovery:view') && (
         <StorageRecoveryPanel canManage={permissions.includes('storage_recovery:manage')} />

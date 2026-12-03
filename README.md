@@ -1,4 +1,6 @@
-# Lívio
+# Little Bird
+
+**Controle Lívio**
 
 CRM jurídico e controle financeiro multiempresa. Supabase concentra Database, Auth e Storage; a API aplica autorização, regras de negócio e auditoria. Prisma é o ORM, e as migrations operacionais ficam no Supabase.
 

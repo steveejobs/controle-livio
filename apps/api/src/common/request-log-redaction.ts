@@ -8,6 +8,8 @@ export const REQUEST_LOG_REDACT_PATHS = [
   'req.headers["x-organization-id"]',
   'req.headers["idempotency-key"]',
   'req.headers["x-vercel-oidc-token"]',
+  'req.headers["x-vercel-protection-bypass"]',
+  'req.headers["x-livio-signature"]',
   'req.headers["x-vercel-proxy-signature"]',
   'req.headers["x-vercel-proxy-signature-ts"]',
   'req.body.password',

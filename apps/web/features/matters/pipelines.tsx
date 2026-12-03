@@ -21,13 +21,15 @@ const pipelineKindLabels: Record<string, string> = {
 };
 
 export function Pipelines({ permissions }: { permissions: readonly string[] }) {
-  const pipelines = useApiData<Pipeline[]>('/pipelines');
+  const canManage = permissions.includes('pipelines:manage');
+  const pipelines = useApiData<Pipeline[]>(
+    canManage ? '/pipelines?includeInactive=true' : '/pipelines',
+  );
   const [showForm, setShowForm] = useState(false);
   const [addingTo, setAddingTo] = useState<string>();
   const [feedback, setFeedback] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [pipelineKind, setPipelineKind] = useState('LEGAL');
-  const canManage = permissions.includes('pipelines:manage');
   const firstStageHint =
     pipelineKind === 'COMMERCIAL'
       ? 'Novo contato'
@@ -86,13 +88,14 @@ export function Pipelines({ permissions }: { permissions: readonly string[] }) {
     event.preventDefault();
     const target = event.currentTarget;
     const form = new FormData(target);
+    const lastPosition = pipeline.stages.reduce((max, stage) => Math.max(max, stage.position), -1);
     void perform(
       () =>
         api(`/pipelines/${pipeline.id}/stages`, {
           method: 'POST',
           body: JSON.stringify({
             name: form.get('name'),
-            position: pipeline.stages.length,
+            position: lastPosition + 1,
             color: form.get('color'),
             isTerminal: form.get('isTerminal') === 'on',
           }),

@@ -55,6 +55,28 @@ describe('recovery signed dispatch isolation', () => {
     });
     expect(f.prisma.$queryRaw).not.toHaveBeenCalled();
   });
+  it('does not record a disabled recovery job as a completed run', async () => {
+    const prisma = { $queryRaw: vi.fn(), $executeRaw: vi.fn() };
+    const recoverDue = vi.fn();
+    const service = new ScheduledDispatchService(
+      prisma as never,
+      { get: (key: string) => (key === 'CRON_SECRET' ? secret : false) } as never,
+      {} as never,
+      { recoverDue } as never,
+    );
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = createHmac('sha256', secret)
+      .update(timestamp + ':storage-recovery-dispatch')
+      .digest('hex');
+    await expect(service.runRecovery(timestamp, signature)).resolves.toEqual({
+      mode: 'DISABLED',
+      results: [],
+    });
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
+    expect(recoverDue).not.toHaveBeenCalled();
+  });
+
   it('claims a distinct job, records failure and rejects replay', async () => {
     const prisma = {
       $queryRaw: vi
@@ -66,7 +88,7 @@ describe('recovery signed dispatch isolation', () => {
     const recoverDue = vi.fn().mockRejectedValue(new Error('RECOVERY_FAILED'));
     const service = new ScheduledDispatchService(
       prisma as never,
-      { get: () => secret } as never,
+      { get: (key: string) => (key === 'CRON_SECRET' ? secret : true) } as never,
       {} as never,
       { recoverDue } as never,
     );

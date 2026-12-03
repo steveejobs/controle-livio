@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import { ConflictException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type StorageUploadIntent } from '@livio/db';
@@ -20,6 +21,8 @@ import {
   type RecoveryPurpose,
   type RecoveryState,
 } from './storage-recovery.domain';
+
+const recoveryRunBudgetMs = 45_000;
 
 type Tx = Prisma.TransactionClient;
 export interface UploadTicket {
@@ -72,26 +75,18 @@ export class StorageRecoveryService {
     const id = randomUUID(),
       owner = randomUUID(),
       lease = new Date(Date.now() + recoveryLeaseMs);
-    const preexisting = await tx.$queryRaw<Array<{ present: boolean }>>`SELECT EXISTS(
-      SELECT 1 FROM storage.objects WHERE bucket_id=${input.bucket} AND name=${input.key}) AS present`;
-    const prior = await tx.storageUploadIntent.findUnique({
-      where: {
-        organizationId_idempotencyKey: {
-          organizationId: input.organizationId,
-          idempotencyKey: input.idempotencyKey,
-        },
-      },
-    });
-    if (preexisting[0]?.present && !prior)
-      throw new ConflictException('Objeto anterior não pode ser adotado por uma nova intenção');
-    await tx.$executeRaw`INSERT INTO storage_upload_intents
+    const [inserted] = await tx.$queryRaw<UploadTicket[]>`INSERT INTO storage_upload_intents
       (id,organization_id,purpose,bucket,object_key,resource_type,resource_id,group_id,expected_sha256,
        idempotency_key,owner_token,lease_until,due_at,actor_user_id)
-      VALUES (${id}::uuid,${input.organizationId}::uuid,${input.purpose},${input.bucket},${input.key},
+      SELECT ${id}::uuid,${input.organizationId}::uuid,${input.purpose},${input.bucket},${input.key},
         ${input.resourceType},${input.resourceId}::uuid,${input.groupId ?? null}::uuid,${input.expectedSha256},
-        ${input.idempotencyKey},${owner}::uuid,${lease},${lease},${input.actorUserId ?? null}::uuid)
-      ON CONFLICT (organization_id,idempotency_key) DO NOTHING`;
-    const row = await tx.storageUploadIntent.findUniqueOrThrow({
+        ${input.idempotencyKey},${owner}::uuid,${lease},${lease},${input.actorUserId ?? null}::uuid
+      WHERE NOT EXISTS (SELECT 1 FROM storage.objects WHERE bucket_id=${input.bucket} AND name=${input.key})
+      ON CONFLICT (organization_id,idempotency_key) DO NOTHING
+      RETURNING id, organization_id AS "organizationId", owner_token AS "ownerToken"`;
+    if (inserted) return inserted;
+
+    const row = await tx.storageUploadIntent.findUnique({
       where: {
         organizationId_idempotencyKey: {
           organizationId: input.organizationId,
@@ -99,6 +94,8 @@ export class StorageRecoveryService {
         },
       },
     });
+    if (!row)
+      throw new ConflictException('Objeto anterior não pode ser adotado por uma nova intenção');
     if (
       row.bucket !== input.bucket ||
       row.objectKey !== input.key ||
@@ -682,9 +679,11 @@ export class StorageRecoveryService {
         });
       return { mode: 'DRY_RUN', results }; // No UPDATE/event/incident or external write.
     }
-    await this.expireSigningRequests();
+    const stopStartingAt = performance.now() + recoveryRunBudgetMs;
+    await this.expireSigningRequests(stopStartingAt);
     const results = [];
     for (const row of rows) {
+      if (performance.now() >= stopStartingAt) break;
       try {
         const result = await this.recoverOne(row.id);
         results.push({ id: row.id, status: result.status, code: result.code });
@@ -702,7 +701,7 @@ export class StorageRecoveryService {
     return { mode: 'RECONCILE', results };
   }
 
-  async expireSigningRequests() {
+  async expireSigningRequests(stopStartingAt = Infinity) {
     const rows = await this.prisma.documentSigningRequest.findMany({
       where: {
         status: 'PROCESSING',
@@ -712,7 +711,10 @@ export class StorageRecoveryService {
       take: 20,
       orderBy: { updatedAt: 'asc' },
     });
-    for (const row of rows) await this.releaseSigningGroup(row.id);
+    for (const row of rows) {
+      if (performance.now() >= stopStartingAt) break;
+      await this.releaseSigningGroup(row.id);
+    }
   }
 
   async releaseSigningGroup(requestId: string, groupId?: string): Promise<UploadTicket[]> {

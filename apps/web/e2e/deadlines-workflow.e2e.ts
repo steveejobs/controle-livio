@@ -13,6 +13,7 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const actions: Array<{ method: string; path: string; body?: Record<string, unknown> }> = [];
+    const comments: Array<{ id: string; createdAt: string; body?: unknown }> = [];
     let task: Record<string, unknown> | undefined;
     let event: Record<string, unknown> | undefined;
     let notificationRead = false;
@@ -53,7 +54,11 @@ for (const viewport of [
         task = { ...task, ...submitted };
         body = task;
       } else if (path === '/v1/tasks/task-1/comments' && method === 'POST') {
-        body = { id: 'comment-1', ...submitted };
+        const comment = { id: 'comment-1', createdAt: '2026-10-20T12:00:00Z', ...submitted };
+        comments.unshift(comment);
+        body = comment;
+      } else if (path === '/v1/tasks/task-1/comments' && method === 'GET') {
+        body = { items: comments, total: comments.length };
       } else if (path === '/v1/tasks/task-1/reminders' && method === 'POST') {
         task = { ...task, reminders: [{ id: 'reminder-1', ...submitted }] };
         body = { id: 'reminder-1', ...submitted };
@@ -128,6 +133,10 @@ for (const viewport of [
     await page.getByLabel('Comentário').fill('Documento revisado');
     await page.getByRole('button', { name: 'Adicionar comentário' }).click();
     await expect(page.getByText('Comentário adicionado.')).toBeVisible();
+    await expect(page.getByText('Documento revisado')).toBeVisible();
+    await page.getByRole('button', { name: 'Fechar', exact: true }).click();
+    await page.getByRole('button', { name: 'Detalhes' }).click();
+    await expect(page.getByText('Documento revisado')).toBeVisible();
     await page.getByLabel('Lembrar em').fill('2026-11-02T09:00');
     await page.getByRole('button', { name: 'Programar lembrete' }).click();
     await expect(page.getByText('Lembrete programado.')).toBeVisible();
@@ -155,6 +164,10 @@ for (const viewport of [
     await page.getByLabel('Local').fill('Sala 2');
     await page.getByRole('button', { name: 'Salvar evento' }).click();
     await expect(page.getByText('Compromisso atualizado.')).toBeVisible();
+    const eventEdit = actions.find((action) => action.path === '/v1/calendar-events/event-1')?.body;
+    expect(eventEdit?.location).toBe('Sala 2');
+    expect(eventEdit).not.toHaveProperty('attendees');
+    expect(eventEdit).not.toHaveProperty('timezone');
 
     await navigate('Notificações');
     await expect(page.getByText('Prazo próximo')).toBeVisible();

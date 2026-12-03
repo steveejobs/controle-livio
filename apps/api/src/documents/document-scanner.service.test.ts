@@ -237,9 +237,13 @@ describe('document malware scan', () => {
     }
   });
 
-  it('fails closed when no scanner is configured outside local test', async () => {
+  it('rejects a file when the staging deployment starts with document scanning unavailable', async () => {
     const service = new DocumentScannerService(
-      config({ SUPABASE_ENVIRONMENT: 'staging', SUPABASE_LOCAL: false }),
+      config({
+        SUPABASE_ENVIRONMENT: 'staging',
+        SUPABASE_LOCAL: false,
+        DOCUMENT_SCANNING_UNAVAILABLE: true,
+      }),
     );
     await expect(service.assertClean(Buffer.from('document'))).rejects.toBeInstanceOf(
       ServiceUnavailableException,

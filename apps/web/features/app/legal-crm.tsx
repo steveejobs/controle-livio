@@ -1,15 +1,24 @@
 'use client';
 
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ProductBrand } from '../../components/product-brand';
 import { InstallAppButton } from '../../components/install-app-button';
 import { PasswordField } from '../../components/password-field';
-import { ApiError, api, resetApiSession } from '../../lib/api';
+import {
+  ApiError,
+  api,
+  consumeOrganizationChange,
+  pinOrganization,
+  reloadForOrganization,
+  resetApiSession,
+} from '../../lib/api';
 import { createSupabaseBrowserClient } from '../../lib/supabase/client';
 import { GlobalSearch } from '../search/global-search';
 import { Loading, Notice, Title } from '../shared/crm-ui';
+import { OrganizationPicker, type OrganizationChoice } from './organization-picker';
 
 const TeamManagement = dynamic(() =>
   import('../admin/team-management').then((module) => module.TeamManagement),
@@ -58,7 +67,7 @@ type Session = {
     permissions?: string[];
     isAdministrator?: boolean;
   };
-  organization: { name?: string; slug?: string };
+  organization: { id: string; name?: string; slug?: string };
 };
 type NavItem = readonly [id: string, name: string, icon: string];
 type NavGroup = { label: string; items: readonly NavItem[] };
@@ -133,28 +142,69 @@ function canAccessModule(session: Session, id: string) {
 
 export function LegalCrm() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const [organizations, setOrganizations] = useState<OrganizationChoice[]>([]);
+  const [needsOrganization, setNeedsOrganization] = useState(false);
   const [active, setActive] = useState('dashboard');
   const [selectedClientId, setSelectedClientId] = useState<string>();
+  const [selectedMatterId, setSelectedMatterId] = useState<string>();
   const [error, setError] = useState<ApiError>();
   const [menuOpen, setMenuOpen] = useState(false);
   const lastLoggedModule = useRef<string | undefined>(undefined);
   const lastViewedClient = useRef<string | undefined>(undefined);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const loadSession = useCallback(async (): Promise<ApiError | undefined> => {
+  const loadSession = useCallback(async (signedIn = false): Promise<ApiError | undefined> => {
+    setError(undefined);
     try {
-      setSession(await api<Session>('/auth/me'));
+      const resolved = await api<Session>('/auth/me');
+      if (resolved.organization.id) pinOrganization(resolved.organization.id);
+      const organizationChanged = consumeOrganizationChange(resolved.organization.id);
+      if (signedIn || organizationChanged) {
+        await api('/auth/access', { method: 'POST' }).catch(() => undefined);
+      }
+      setNeedsOrganization(false);
+      setSession(resolved);
       return undefined;
     } catch (e) {
       setSession(null);
-      if (e instanceof ApiError && e.status !== 401) setError(e);
-      return e instanceof ApiError
-        ? e
-        : new ApiError(0, 'Não foi possível validar o acesso. Tente novamente.');
+      let failure = e;
+      if (e instanceof ApiError && e.status === 401) {
+        try {
+          const { data } = await createSupabaseBrowserClient().auth.getSession();
+          if (data.session) {
+            const options = await loadOrganizations();
+            if (options.length) {
+              setOrganizations(options);
+              setNeedsOrganization(true);
+              return undefined;
+            }
+          }
+        } catch (error) {
+          failure = error;
+        }
+      }
+      setNeedsOrganization(false);
+      const sessionError =
+        failure instanceof ApiError
+          ? failure
+          : new ApiError(0, 'Não foi possível validar o acesso. Tente novamente.');
+      if (sessionError.status !== 401) setError(sessionError);
+      return sessionError;
     }
   }, []);
   useEffect(() => {
     void loadSession();
   }, [loadSession]);
+  const currentOrganization = session?.organization.id;
+  useEffect(() => {
+    if (!currentOrganization) return;
+    const controller = new AbortController();
+    void loadOrganizations(controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) setOrganizations(items);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [currentOrganization]);
   useEffect(() => {
     if (!session) {
       lastLoggedModule.current = undefined;
@@ -208,11 +258,27 @@ export function LegalCrm() {
       document.body.style.overflow = previousBodyOverflow;
     };
   }, [menuOpen]);
+  const openModule = (id: string) => {
+    if (id !== 'matters') setSelectedMatterId(undefined);
+    setActive(id);
+  };
   const logout = async () => {
     try {
       await resetApiSession();
     } finally {
+      setNeedsOrganization(false);
+      setOrganizations([]);
+      setSelectedClientId(undefined);
+      openModule('dashboard');
+      setMenuOpen(false);
       setSession(null);
+    }
+  };
+  const chooseOrganization = (id: string) => {
+    try {
+      reloadForOrganization(id);
+    } catch {
+      setError(new ApiError(0, 'Não foi possível trocar de organização neste navegador.'));
     }
   };
   if (session === undefined)
@@ -221,7 +287,16 @@ export function LegalCrm() {
         <Loading />
       </main>
     );
-  if (!session) return <Login onAuthenticated={loadSession} />;
+  if (needsOrganization)
+    return (
+      <OrganizationPicker
+        organizations={organizations}
+        onChoose={chooseOrganization}
+        onLogout={() => void logout()}
+        error={error}
+      />
+    );
+  if (!session) return <Login onAuthenticated={() => loadSession(true)} />;
   const canOpen = (id: string) => canAccessModule(session, id);
   const availableNav = nav.filter(([id]) => canOpen(id));
   const visibleGroups = navGroups
@@ -242,7 +317,7 @@ export function LegalCrm() {
                   className={safeActive === id ? 'nav-active' : ''}
                   aria-current={safeActive === id ? 'page' : undefined}
                   onClick={() => {
-                    setActive(id);
+                    openModule(id);
                     setMenuOpen(false);
                   }}
                 >
@@ -259,6 +334,24 @@ export function LegalCrm() {
         <div className="account">
           <b>{session.user.name ?? session.user.email}</b>
           <small>{session.organization.name ?? session.organization.slug}</small>
+          {organizations.some(({ id }) => id !== session.organization.id) && (
+            <select
+              aria-label="Trocar organização"
+              value={session.organization.id}
+              onChange={(event) => chooseOrganization(event.target.value)}
+            >
+              {!organizations.some(({ id }) => id === session.organization.id) && (
+                <option value={session.organization.id} disabled>
+                  Trocar organização
+                </option>
+              )}
+              {organizations.map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          )}
           <button onClick={logout}>Sair</button>
         </div>
       </aside>
@@ -289,7 +382,8 @@ export function LegalCrm() {
             permissions={session.user.permissions ?? []}
             onOpen={(id, type) => {
               if (type === 'cliente') setSelectedClientId(id);
-              setActive(type === 'cliente' ? 'clients' : 'matters');
+              else setSelectedMatterId(id);
+              openModule(type === 'cliente' ? 'clients' : 'matters');
             }}
           />
           <div className="user-chip" title={session.user.email}>
@@ -308,21 +402,28 @@ export function LegalCrm() {
         />
         <Content
           active={safeActive}
-          setActive={setActive}
+          setActive={openModule}
           permissions={session.user.permissions ?? []}
           isAdministrator={session.user.isAdministrator ?? false}
           userId={session.user.id}
           clientId={session.user.clientId}
           selectedClientId={selectedClientId}
+          selectedMatterId={selectedMatterId}
+          setSelectedMatterId={setSelectedMatterId}
           clearSelectedClient={() => setSelectedClientId(undefined)}
           openClient={(id) => {
             setSelectedClientId(id);
-            setActive('clients');
+            openModule('clients');
           }}
         />
       </main>
     </div>
   );
+}
+
+async function loadOrganizations(signal?: AbortSignal) {
+  const result = await api<{ items: OrganizationChoice[] }>('/auth/organizations', {}, signal);
+  return result.items ?? [];
 }
 
 function Login({ onAuthenticated }: { onAuthenticated: () => Promise<ApiError | undefined> }) {
@@ -346,15 +447,12 @@ function Login({ onAuthenticated }: { onAuthenticated: () => Promise<ApiError | 
           email: String(data.get('email')),
           password: String(data.get('password')),
         });
+        if (isAuthRetryableFetchError(authError))
+          throw new ApiError(
+            503,
+            'Serviço de autenticação indisponível. Tente novamente em instantes.',
+          );
         if (authError) throw new ApiError(401, 'E-mail ou senha inválidos.');
-        try {
-          await api('/auth/access', {
-            method: 'POST',
-            headers: { 'Idempotency-Key': crypto.randomUUID() },
-          });
-        } catch {
-          // A temporary logging outage must not prevent an authenticated user from entering.
-        }
         const sessionError = await onAuthenticated();
         if (sessionError) setError(sessionError);
       } else {
@@ -373,61 +471,45 @@ function Login({ onAuthenticated }: { onAuthenticated: () => Promise<ApiError | 
   };
   return (
     <main className="auth-screen">
-      <div className="auth-layout">
-        <aside className="auth-intro" aria-label="Apresentação do sistema">
-          <ProductBrand inverse />
-          <div>
-            <p className="auth-eyebrow">Gestão clara, decisões seguras</p>
-            <h1>Suas finanças sob controle, do contrato ao recebimento.</h1>
-            <p>
-              Acompanhe clientes, cobranças, contratos e resultados em uma visão única e confiável.
-            </p>
+      <section className="auth-card" aria-labelledby="login-title">
+        <ProductBrand />
+        <header className="auth-heading">
+          <h1 id="login-title">{mode === 'login' ? 'Entrar' : 'Recuperar acesso'}</h1>
+          {mode === 'recovery' && !sent && <p>Informe o e-mail da sua conta.</p>}
+        </header>
+        {sent ? (
+          <div className="notice notice-success" role="status">
+            Solicitação recebida. Verifique seu e-mail ou peça um link ao administrador.
           </div>
-          <ul>
-            <li>Valores e vencimentos organizados</li>
-            <li>Operação protegida por permissões</li>
-            <li>Histórico financeiro auditável</li>
-          </ul>
-        </aside>
-        <section className="auth-card">
-          <ProductBrand compact />
-          <p className="auth-eyebrow">Área segura</p>
-          <h2>{mode === 'login' ? 'Bem-vindo de volta' : 'Recupere o acesso'}</h2>
-          <p>
-            {mode === 'login'
-              ? 'Entre para acessar o controle financeiro da sua organização.'
-              : 'Informe seu e-mail. Se a mensagem não chegar, peça um link de recuperação ao administrador.'}
-          </p>
-          {sent ? (
-            <div className="notice notice-success">
-              Solicitação recebida. Verifique seu e-mail ou peça um link ao administrador.
-            </div>
-          ) : (
-            <form onSubmit={submit}>
-              <label>
-                E-mail
-                <input required name="email" type="email" autoComplete="email" />
-              </label>
-              {mode === 'login' && (
-                <PasswordField
-                  id="login-password"
-                  label="Senha"
-                  name="password"
-                  autoComplete="current-password"
-                />
-              )}
-              <Notice error={error} />
-              <button className="primary" disabled={busy}>
-                {busy
-                  ? 'Aguarde...'
-                  : mode === 'login'
-                    ? 'Entrar no sistema'
-                    : 'Solicitar recuperação'}
-              </button>
-            </form>
-          )}
+        ) : (
+          <form onSubmit={submit}>
+            <label>
+              E-mail
+              <input required name="email" type="email" autoComplete="email" />
+            </label>
+            {mode === 'login' && (
+              <PasswordField
+                id="login-password"
+                label="Senha"
+                name="password"
+                autoComplete="current-password"
+              />
+            )}
+            <Notice error={error} />
+            <button className="primary" disabled={busy}>
+              {busy
+                ? 'Aguarde...'
+                : mode === 'login'
+                  ? 'Entrar no sistema'
+                  : 'Solicitar recuperação'}
+            </button>
+          </form>
+        )}
+        <div className="auth-actions">
           <button
+            type="button"
             className="link-button"
+            disabled={busy}
             onClick={() => {
               setMode(mode === 'login' ? 'recovery' : 'login');
               setSent(false);
@@ -436,12 +518,9 @@ function Login({ onAuthenticated }: { onAuthenticated: () => Promise<ApiError | 
           >
             {mode === 'login' ? 'Esqueci minha senha' : 'Voltar para entrar'}
           </button>
-          <InstallAppButton className="install-login-button secondary" />
-          <small className="auth-help">
-            Problemas para entrar? Fale com o administrador da sua organização.
-          </small>
-        </section>
-      </div>
+          {mode === 'login' && <InstallAppButton className="link-button" />}
+        </div>
+      </section>
     </main>
   );
 }
@@ -454,6 +533,8 @@ function Content({
   userId,
   clientId,
   selectedClientId,
+  selectedMatterId,
+  setSelectedMatterId,
   clearSelectedClient,
   openClient,
 }: {
@@ -464,6 +545,8 @@ function Content({
   userId: string;
   clientId?: string;
   selectedClientId?: string;
+  selectedMatterId?: string;
+  setSelectedMatterId: (id: string | undefined) => void;
   clearSelectedClient: () => void;
   openClient: (id: string) => void;
 }) {
@@ -474,7 +557,7 @@ function Content({
   if (active === 'clients')
     return (
       <ClientManagement
-        initialClientId={selectedClientId}
+        selectedClientId={selectedClientId}
         permissions={permissions}
         onSelectedClientChange={(id) => {
           if (id) openClient(id);
@@ -494,6 +577,8 @@ function Content({
               : undefined
         }
         permissions={permissions}
+        clientRestricted={Boolean(clientId)}
+        {...(active === 'matters' ? { selectedMatterId, onSelectMatter: setSelectedMatterId } : {})}
         title={
           active === 'legal'
             ? 'CRM jurídico e comercial'

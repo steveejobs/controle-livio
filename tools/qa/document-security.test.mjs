@@ -682,7 +682,7 @@ test('cleanup failure remains FAIL rather than silently declaring a supported op
   assert.equal(control.cleanupError.name, 'Error');
 });
 
-test('client scope migration preserves helper ACLs and matches professional role classification', () => {
+test('client scope migration restricts anonymous helper access and matches professional role classification', () => {
   const sql = readFileSync(
     'supabase/migrations/20261112140000_client_membership_scope.sql',
     'utf8',
@@ -690,8 +690,11 @@ test('client scope migration preserves helper ACLs and matches professional role
   assert.match(sql, /^--[\s\S]*BEGIN;/);
   assert.match(sql, /COMMIT;\s*$/);
   assert.equal((sql.match(/CREATE OR REPLACE FUNCTION/g) ?? []).length, 3);
+  const restrictAnonymousHelpers =
+    /REVOKE EXECUTE ON FUNCTION\s+public\.has_permission\(uuid,\s*text,\s*text\),\s+public\.current_client_id\(uuid\),\s+public\.current_organization_ids\(\)\s+FROM PUBLIC, anon;/g;
+  assert.equal([...sql.matchAll(restrictAnonymousHelpers)].length, 1);
   assert.doesNotMatch(
-    sql,
+    sql.replace(restrictAnonymousHelpers, ''),
     /\b(?:DROP|TRUNCATE|GRANT|REVOKE|ALTER TABLE|INSERT INTO|UPDATE public|DELETE FROM)\b/,
   );
   for (const name of ['has_permission', 'current_client_id', 'current_organization_ids'])

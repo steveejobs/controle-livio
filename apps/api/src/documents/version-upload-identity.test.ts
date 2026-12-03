@@ -74,10 +74,29 @@ describe('VERSION upload operation identity', () => {
       expectedSha256: input.expectedSha256,
     };
     const tx = {
-      $queryRaw: async () => [{ present: true }],
-      $executeRaw: async () => 0,
-      storageUploadIntent: { findUnique: async () => row, findUniqueOrThrow: async () => row },
+      $queryRaw: async () => [],
+      storageUploadIntent: { findUnique: async () => row },
     };
+    await expect(
+      service.planInTransaction(
+        { ...tx, storageUploadIntent: { findUnique: async () => null } } as never,
+        input,
+      ),
+    ).rejects.toThrow('Objeto anterior');
+    const newTicket = { id: 'new-intent', organizationId: org, ownerToken: 'new-owner' };
+    await expect(
+      service.planInTransaction(
+        {
+          $queryRaw: async () => [newTicket],
+          storageUploadIntent: {
+            findUnique: () => {
+              throw new Error('An inserted intent should not need a second read');
+            },
+          },
+        } as never,
+        input,
+      ),
+    ).resolves.toEqual(newTicket);
     const first = await service.planInTransaction(tx as never, input);
     expect(await service.planInTransaction(tx as never, input)).toEqual(first);
     expect(first.id).toBe('intent');

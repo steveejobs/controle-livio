@@ -323,82 +323,88 @@ export class DocumentSigningService {
       await this.recovery.store(tickets.signatureTicket, signature, signatureMime, async () => {});
       await this.recovery.store(tickets.pdfTicket, signedPdf, 'application/pdf', async () => {});
 
-      await this.prisma.$transaction(async (transaction) => {
-        // Lock order: signing request, then operation IDs. Expiration uses the same order.
-        await transaction.$queryRaw`SELECT id FROM document_signing_requests WHERE id=${request.id}::uuid FOR UPDATE`;
-        for (const ticket of [tickets.signatureTicket, tickets.pdfTicket].sort((a, b) =>
-          a.id.localeCompare(b.id),
-        ))
-          await this.recovery.lockForAttachment(transaction, ticket);
+      await this.prisma.$transaction(
+        async (transaction) => {
+          // Lock order: signing request, then operation IDs. Expiration uses the same order.
+          await transaction.$queryRaw`SELECT id FROM document_signing_requests WHERE id=${request.id}::uuid FOR UPDATE`;
+          for (const ticket of [tickets.signatureTicket, tickets.pdfTicket].sort((a, b) =>
+            a.id.localeCompare(b.id),
+          ))
+            await this.recovery.lockForAttachment(transaction, ticket);
 
-        await transaction.document.create({
-          data: {
-            id: signedDocumentId,
-            organizationId: request.organizationId,
-            clientId: request.document.clientId,
-            matterId: request.document.matterId,
-            contractId: request.document.contractId,
-            title: `${request.document.title} · Assinado`,
-            category: request.document.category,
-            status: 'ACTIVE',
-            visibility: 'INTERNAL',
-            confidential: true,
-            currentVersion: 1,
-            createdById: request.createdById,
-            versions: {
-              create: {
-                organizationId: request.organizationId,
-                version: 1,
-                storageKey: signedStorageKey,
-                fileName: sanitizeFilename(`${request.document.title}-assinado.pdf`).slice(0, 180),
-                mimeType: 'application/pdf',
-                sizeBytes: BigInt(signedPdf.length),
-                sha256: sha256(signedPdf),
-                uploadedById: request.createdById,
+          await transaction.document.create({
+            data: {
+              id: signedDocumentId,
+              organizationId: request.organizationId,
+              clientId: request.document.clientId,
+              matterId: request.document.matterId,
+              contractId: request.document.contractId,
+              title: `${request.document.title} · Assinado`,
+              category: request.document.category,
+              status: 'ACTIVE',
+              visibility: 'INTERNAL',
+              confidential: true,
+              currentVersion: 1,
+              createdById: request.createdById,
+              versions: {
+                create: {
+                  organizationId: request.organizationId,
+                  version: 1,
+                  storageKey: signedStorageKey,
+                  fileName: sanitizeFilename(`${request.document.title}-assinado.pdf`).slice(
+                    0,
+                    180,
+                  ),
+                  mimeType: 'application/pdf',
+                  sizeBytes: BigInt(signedPdf.length),
+                  sha256: sha256(signedPdf),
+                  uploadedById: request.createdById,
+                },
               },
             },
-          },
-        });
-        const updated = await transaction.documentSigningRequest.updateMany({
-          where: {
-            id: request.id,
-            status: 'PROCESSING',
-            processingGroupId: groupId,
-            processingLeaseUntil: { gt: new Date() },
-          },
-          data: {
-            processingLeaseUntil: null,
-            status: 'SIGNED',
-            signedAt,
-            signatureStorageKey,
-            signatureSha256: signatureHash,
-            signedDocumentId,
-          },
-        });
-        if (updated.count !== 1)
-          throw new ConflictException('A assinatura não pôde ser finalizada.');
-        await this.audit.record(transaction, {
-          organizationId: request.organizationId,
-          action: 'UPDATE',
-          resource: 'document_signing_request',
-          resourceId: request.id,
-          before: { status: 'PROCESSING' },
-          after: {
-            status: 'SIGNED',
-            signedAt,
-            signedName: request.signerName,
-            sourceVersion: request.sourceVersion,
-          },
-          metadata: {
-            documentId: request.documentId,
-            signedDocumentId,
-            sourceSha256: request.sourceDocumentVersion.sha256,
-            signatureSha256: signatureHash,
-          },
-        });
-        await this.recovery.complete(transaction, tickets.signatureTicket);
-        await this.recovery.complete(transaction, tickets.pdfTicket);
-      });
+          });
+          const updated = await transaction.documentSigningRequest.updateMany({
+            where: {
+              id: request.id,
+              status: 'PROCESSING',
+              processingGroupId: groupId,
+              processingLeaseUntil: { gt: new Date() },
+            },
+            data: {
+              processingLeaseUntil: null,
+              status: 'SIGNED',
+              signedAt,
+              signatureStorageKey,
+              signatureSha256: signatureHash,
+              signedDocumentId,
+            },
+          });
+          if (updated.count !== 1)
+            throw new ConflictException('A assinatura não pôde ser finalizada.');
+          await this.audit.record(transaction, {
+            organizationId: request.organizationId,
+            action: 'UPDATE',
+            resource: 'document_signing_request',
+            resourceId: request.id,
+            before: { status: 'PROCESSING' },
+            after: {
+              status: 'SIGNED',
+              signedAt,
+              signedName: request.signerName,
+              sourceVersion: request.sourceVersion,
+            },
+            metadata: {
+              documentId: request.documentId,
+              signedDocumentId,
+              sourceSha256: request.sourceDocumentVersion.sha256,
+              signatureSha256: signatureHash,
+            },
+          });
+          await this.recovery.complete(transaction, tickets.signatureTicket);
+          await this.recovery.complete(transaction, tickets.pdfTicket);
+        },
+        { maxWait: 10_000, timeout: 15_000 },
+      );
       return { status: 'SIGNED', signedAt, signedDocumentId };
     } catch (error) {
       const abandoned = await this.recovery.releaseSigningGroup(request.id, groupId);

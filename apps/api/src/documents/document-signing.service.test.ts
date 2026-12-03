@@ -235,6 +235,10 @@ describe('DocumentSigningService', () => {
     });
 
     const finalPdf = await PDFDocument.load(uploads[1]!.file);
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      maxWait: 10_000,
+      timeout: 15_000,
+    });
     expect(result.status).toBe('SIGNED');
     expect(result.signedDocumentId).toMatch(/^[0-9a-f-]{36}$/);
     expect(finalPdf.getPageCount()).toBe(2);
