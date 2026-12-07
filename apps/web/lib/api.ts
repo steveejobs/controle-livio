@@ -13,7 +13,11 @@ type InFlightRead = {
 const inFlightReads = new Map<string, InFlightRead>();
 const CACHE_TTL_MS = 15_000;
 const MAX_CACHE_ENTRIES = 80;
-const nonInvalidatingWritePaths = new Set(['/audit-logs/module-views', '/audit-logs/client-views']);
+const nonInvalidatingWritePaths = new Set([
+  '/auth/access',
+  '/audit-logs/module-views',
+  '/audit-logs/client-views',
+]);
 const sessionPaths = new Set(['/auth/me', '/auth/organizations']);
 const organizationKey = 'livio:organization-id';
 const organizationChangedKey = 'livio:organization-changed';

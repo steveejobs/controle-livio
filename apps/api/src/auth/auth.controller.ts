@@ -42,9 +42,32 @@ export class AuthController {
   @Get('me')
   @Header('Cache-Control', 'no-store')
   @AuthenticatedRoute()
-  async me(@CurrentActor() actor: AuthenticatedActor) {
+  async me(
+    @CurrentActor() actor: AuthenticatedActor,
+    @Req() request?: OrganizationDiscoveryRequest,
+  ) {
     if (!actor.membershipId || !actor.profileId) {
       throw new UnauthorizedException('Contexto de membership inválido');
+    }
+    const summary = request?.authenticatedSessionSummary;
+    if (summary) {
+      return {
+        user: {
+          id: actor.userId,
+          profileId: actor.profileId,
+          name: summary.fullName,
+          email: summary.email,
+          clientId: actor.clientId ?? null,
+          permissions: actor.permissions,
+          isAdministrator: actor.isAdministrator ?? false,
+        },
+        organization: {
+          id: actor.organizationId,
+          name: summary.organizationName,
+          slug: summary.organizationSlug,
+        },
+        membershipId: actor.membershipId,
+      };
     }
     const membership = await this.prisma.organizationMember.findUniqueOrThrow({
       where: { id: actor.membershipId },

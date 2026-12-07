@@ -180,11 +180,11 @@ export function LegalCrm() {
       const resolved = await api<Session>('/auth/me');
       if (resolved.organization.id) pinOrganization(resolved.organization.id);
       const organizationChanged = consumeOrganizationChange(resolved.organization.id);
-      if (signedIn || organizationChanged) {
-        await api('/auth/access', { method: 'POST' }).catch(() => undefined);
-      }
       setNeedsOrganization(false);
       setSession(resolved);
+      if (signedIn || organizationChanged) {
+        void api('/auth/access', { method: 'POST' }).catch(() => undefined);
+      }
       return undefined;
     } catch (e) {
       setSession(null);

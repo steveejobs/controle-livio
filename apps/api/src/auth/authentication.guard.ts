@@ -24,7 +24,8 @@ const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 type MembershipRow = {
   id: string;
   organizationId: string;
-  organization: { legalName: string; tradeName: string | null };
+  organization: { legalName: string; tradeName: string | null; slug?: string };
+  profile?: { fullName: string | null; email: string };
   userId: string;
   clientId: string | null;
   clientOrganizationId: string | null;
@@ -71,7 +72,15 @@ export class AuthenticationGuard implements CanActivate {
         SELECT
           member.id,
           member.organization_id AS "organizationId",
-          jsonb_build_object('legalName', org.legal_name, 'tradeName', org.trade_name) AS organization,
+          jsonb_build_object(
+            'legalName', org.legal_name,
+            'tradeName', org.trade_name,
+            'slug', org.slug
+          ) AS organization,
+          jsonb_build_object(
+            'fullName', profile.full_name,
+            'email', profile.email
+          ) AS profile,
           member.user_id AS "userId",
           member.client_id AS "clientId",
           client.organization_id AS "clientOrganizationId",
@@ -79,6 +88,7 @@ export class AuthenticationGuard implements CanActivate {
           COALESCE(role_graph.roles, '[]'::jsonb) AS roles
         FROM public.organization_members member
         JOIN public.organizations org ON org.id = member.organization_id
+        JOIN public.profiles profile ON profile.id = member.profile_id
         JOIN public.users app_user ON app_user.id = member.user_id
         LEFT JOIN public.clients client ON client.id = member.client_id
         LEFT JOIN LATERAL (
@@ -228,6 +238,14 @@ export class AuthenticationGuard implements CanActivate {
       permissions: [...new Set(permissions)],
       ...(clientRestricted && membership.clientId ? { clientId: membership.clientId } : {}),
     };
+    if (membership.profile && membership.organization.slug) {
+      request.authenticatedSessionSummary = {
+        fullName: membership.profile.fullName,
+        email: membership.profile.email,
+        organizationName: membership.organization.tradeName ?? membership.organization.legalName,
+        organizationSlug: membership.organization.slug,
+      };
+    }
     request.actor = actor;
     return true;
   }

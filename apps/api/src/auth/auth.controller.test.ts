@@ -14,6 +14,33 @@ describe('AuthController organization discovery', () => {
       'Sessão não verificada',
     );
   });
+
+  it('reuses authenticatedSessionSummary in /auth/me without querying Prisma again', async () => {
+    const findUniqueOrThrow = vi.fn();
+    const controller = new AuthController({ organizationMember: { findUniqueOrThrow } } as never);
+    const actor: AuthenticatedActor = {
+      profileId: '00000000-0000-4000-8000-000000000001',
+      membershipId: '00000000-0000-4000-8000-000000000002',
+      userId: '00000000-0000-4000-8000-000000000003',
+      organizationId: '00000000-0000-4000-8000-000000000004',
+      permissions: ['clients:view'],
+      isAdministrator: false,
+    };
+    const request = {
+      authenticatedSessionSummary: {
+        fullName: 'Secretaria QA',
+        email: 'secretaria@example.test',
+        organizationName: 'Escritório QA',
+        organizationSlug: 'escritorio-qa',
+      },
+    } as OrganizationDiscoveryRequest;
+
+    const result = await controller.me(actor, request);
+
+    expect(findUniqueOrThrow).not.toHaveBeenCalled();
+    expect(result.user.name).toBe('Secretaria QA');
+    expect(result.organization.slug).toBe('escritorio-qa');
+  });
 });
 
 describe('AuthController access history', () => {
