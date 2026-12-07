@@ -13,7 +13,7 @@ describe('mini tour guiado', () => {
       'notifications',
     ]);
     const ids = steps.map((step) => step.id);
-    expect(ids[0]).toBe('welcome');
+    expect(ids[0]).toBe('dashboard');
     expect(ids).toContain('clients');
     expect(ids).toContain('tasks');
     expect(ids).not.toContain('finance');
@@ -24,6 +24,6 @@ describe('mini tour guiado', () => {
 
   it('monta o roteiro enxuto para o portal do cliente', () => {
     const steps = buildTourSteps(['portal', 'documents']);
-    expect(steps.map((step) => step.id)).toEqual(['welcome', 'portal', 'documents']);
+    expect(steps.map((step) => step.id)).toEqual(['portal', 'documents']);
   });
 });

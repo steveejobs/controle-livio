@@ -15,19 +15,6 @@ export type TourStep = {
 
 const TOUR_STEPS: readonly TourStep[] = [
   {
-    id: 'welcome',
-    category: 'Boas-vindas',
-    title: 'Explore o Little Bird no seu ritmo',
-    summary:
-      'Este guia percorre apenas as áreas liberadas para o seu perfil e abre cada tela automaticamente para você ver tudo funcionando de verdade.',
-    highlights: [
-      'Use Próximo e Anterior para seguir passo a passo, ou clique em Ver tópicos para ir direto ao que precisa.',
-      'A tela atrás continua livre: você pode rolar, clicar e testar enquanto lê cada explicação.',
-      'Use a Busca global no topo a qualquer momento para saltar direto para um cliente ou processo.',
-    ],
-    tip: 'Você pode fechar este guia quando quiser (ou apertar Esc) e reabrir pelo botão Tour guiado no menu.',
-  },
-  {
     id: 'portal',
     moduleId: 'portal',
     category: 'Portal do cliente',
@@ -51,7 +38,7 @@ const TOUR_STEPS: readonly TourStep[] = [
     highlights: [
       'Acompanhe indicadores consolidados logo ao entrar, com separação automática entre BRL e USD.',
       'Identifique parcelas em atraso e próximas ações sem precisar abrir várias telas.',
-      'Clique nos atalhos do painel para agir imediatamente sobre pendências.',
+      'Use a Busca global no topo a qualquer momento para saltar direto para um cliente ou processo.',
     ],
     tip: 'Comece o dia pela Visão geral e depois confira o sininho de Notificações.',
   },
@@ -59,7 +46,7 @@ const TOUR_STEPS: readonly TourStep[] = [
     id: 'clients',
     moduleId: 'clients',
     category: 'Principal',
-    title: 'Clientes e cadastro com leitura de documento',
+    title: 'Clientes e leitura de documento (OCR)',
     summary:
       'Centralize cadastros PF e PJ, contatos, foto, histórico completo, documentos gerados e cobrança manual via WhatsApp.',
     highlights: [
@@ -262,92 +249,114 @@ export function tourStorageKey(userId: string) {
   return `livio.tour.v1.${userId}`;
 }
 
-export function hasCompletedTour(userId: string): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    const raw = window.localStorage.getItem(tourStorageKey(userId));
-    if (!raw) return false;
-    const parsed = JSON.parse(raw) as { completed?: boolean };
-    return parsed.completed === true;
-  } catch {
-    return false;
-  }
-}
-
-function readSavedStepId(userId: string): string | undefined {
-  if (typeof window === 'undefined') return undefined;
-  try {
-    const raw = window.localStorage.getItem(tourStorageKey(userId));
-    if (!raw) return undefined;
-    const parsed = JSON.parse(raw) as { stepId?: string };
-    return typeof parsed.stepId === 'string' ? parsed.stepId : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function saveTourState(userId: string, state: { stepId: string; completed: boolean }) {
+function saveTourState(userId: string, state: { seen: boolean; completed?: boolean }) {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(tourStorageKey(userId), JSON.stringify(state));
   } catch {
-    // Ignore storage quota / private mode restrictions
+    // Ignore storage restrictions
   }
 }
 
 export function ProductTour({
   userId,
+  initialMode,
   visibleModules,
   onOpenModule,
   onClose,
-  onComplete,
 }: {
   userId: string;
+  initialMode: 'welcome' | 'guided';
   visibleModules: readonly string[];
   onOpenModule: (moduleId: string) => void;
   onClose: () => void;
-  onComplete: () => void;
 }) {
   const steps = useMemo(() => buildTourSteps(visibleModules), [visibleModules]);
-  const [index, setIndex] = useState(() => {
-    const savedId = readSavedStepId(userId);
-    const savedIndex = savedId ? steps.findIndex((step) => step.id === savedId) : -1;
-    return savedIndex >= 0 && savedIndex < steps.length ? savedIndex : 0;
-  });
+  const [mode, setMode] = useState<'welcome' | 'guided'>(initialMode);
+  const [index, setIndex] = useState(0);
   const [showTopics, setShowTopics] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
   const safeIndex = Math.min(index, Math.max(steps.length - 1, 0));
-  const step = steps[safeIndex] ?? steps[0];
+  const step = steps[safeIndex];
 
   useEffect(() => {
-    panelRef.current?.focus();
-  }, []);
+    setMode(initialMode);
+    if (initialMode === 'guided') {
+      setIndex(0);
+      setShowTopics(false);
+    }
+  }, [initialMode]);
+
+  useEffect(() => {
+    if (mode === 'guided') panelRef.current?.focus();
+  }, [mode]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') {
+        saveTourState(userId, { seen: true });
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, [userId, onClose]);
 
   useEffect(() => {
-    if (!step) return;
-    saveTourState(userId, { stepId: step.id, completed: hasCompletedTour(userId) });
-    if (step.moduleId) onOpenModule(step.moduleId);
-  }, [step, userId, onOpenModule]);
+    if (mode !== 'guided' || !step?.moduleId) return;
+    onOpenModule(step.moduleId);
+  }, [mode, step, onOpenModule]);
 
-  if (!step) return null;
+  if (!steps.length || !step) return null;
+
+  const dismiss = () => {
+    saveTourState(userId, { seen: true });
+    onClose();
+  };
+
+  const finish = () => {
+    saveTourState(userId, { seen: true, completed: true });
+    onClose();
+  };
+
+  if (mode === 'welcome') {
+    return (
+      <aside className="tour-welcome" aria-label="Boas-vindas ao tour guiado">
+        <div className="tour-welcome__content">
+          <span className="tour-welcome__icon" aria-hidden="true">
+            <NavIcon id="tour" />
+          </span>
+          <div className="tour-welcome__copy">
+            <strong>Primeira vez no Little Bird?</strong>
+            <p>
+              Faça um tour interativo de {steps.length} passos pelas áreas do seu perfil — você pode
+              explorar no seu ritmo.
+            </p>
+          </div>
+        </div>
+        <div className="tour-welcome__actions">
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              saveTourState(userId, { seen: true });
+              setIndex(0);
+              setMode('guided');
+            }}
+          >
+            Começar tour
+          </button>
+          <button type="button" className="secondary" onClick={dismiss}>
+            Agora não
+          </button>
+        </div>
+      </aside>
+    );
+  }
 
   const isFirst = safeIndex === 0;
   const isLast = safeIndex === steps.length - 1;
   const progress = Math.round(((safeIndex + 1) / steps.length) * 100);
-
-  const finish = () => {
-    saveTourState(userId, { stepId: 'welcome', completed: true });
-    onComplete();
-    onClose();
-  };
 
   return (
     <section
@@ -371,7 +380,7 @@ export function ProductTour({
           type="button"
           className="tour-panel__close"
           aria-label="Fechar tour guiado"
-          onClick={onClose}
+          onClick={dismiss}
         >
           ×
         </button>

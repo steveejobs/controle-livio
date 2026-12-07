@@ -148,10 +148,12 @@ function canAccessModule(session: Session, id: string) {
   );
 }
 
-function isTourCompleted(userId: string) {
+function hasSeenTour(userId: string) {
   try {
     const raw = window.localStorage.getItem(`livio.tour.v1.${userId}`);
-    return Boolean(raw && (JSON.parse(raw) as { completed?: boolean }).completed);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { seen?: boolean; completed?: boolean };
+    return Boolean(parsed.seen || parsed.completed);
   } catch {
     return false;
   }
@@ -167,7 +169,7 @@ export function LegalCrm() {
   const [error, setError] = useState<ApiError>();
   const [menuOpen, setMenuOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
-  const [tourDone, setTourDone] = useState(true);
+  const [tourMode, setTourMode] = useState<'welcome' | 'guided'>('welcome');
   const lastLoggedModule = useRef<string | undefined>(undefined);
   const lastViewedClient = useRef<string | undefined>(undefined);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -291,7 +293,10 @@ export function LegalCrm() {
       setTourOpen(false);
       return;
     }
-    setTourDone(isTourCompleted(session.user.id));
+    if (!hasSeenTour(session.user.id)) {
+      setTourMode('welcome');
+      setTourOpen(true);
+    }
   }, [session?.user.id]);
   const openModule = useCallback((id: string) => {
     if (id !== 'matters') setSelectedMatterId(undefined);
@@ -299,8 +304,8 @@ export function LegalCrm() {
   }, []);
   const closeTour = useCallback(() => {
     setTourOpen(false);
-    tourButtonRef.current?.focus();
-  }, []);
+    if (tourMode === 'guided') tourButtonRef.current?.focus();
+  }, [tourMode]);
   const logout = async () => {
     try {
       await resetApiSession();
@@ -371,22 +376,6 @@ export function LegalCrm() {
           ))}
         </nav>
         <div className="sidebar-install">
-          <button
-            ref={tourButtonRef}
-            type="button"
-            className="sidebar-tour__button"
-            aria-expanded={tourOpen}
-            onClick={() => {
-              setTourOpen((current) => !current);
-              setMenuOpen(false);
-            }}
-          >
-            <span className="sidebar-tour__lead">
-              <NavIcon id="tour" />
-              Tour guiado
-            </span>
-            {!tourDone && <span className="sidebar-tour__pill">Novo</span>}
-          </button>
           <InstallAppButton className="sidebar-install__button" />
         </div>
         <div className="account">
@@ -410,7 +399,23 @@ export function LegalCrm() {
               ))}
             </select>
           )}
-          <button onClick={logout}>Sair</button>
+          <div className="account-actions">
+            <button onClick={logout}>Sair</button>
+            <button
+              ref={tourButtonRef}
+              type="button"
+              className="account-tour-link"
+              aria-expanded={tourOpen && tourMode === 'guided'}
+              onClick={() => {
+                setTourMode('guided');
+                setTourOpen(true);
+                setMenuOpen(false);
+              }}
+            >
+              <NavIcon id="tour" />
+              Rever tour
+            </button>
+          </div>
         </div>
       </aside>
       {menuOpen && (
@@ -458,6 +463,15 @@ export function LegalCrm() {
             void loadSession();
           }}
         />
+        {tourOpen && (
+          <ProductTour
+            userId={session.user.id}
+            initialMode={tourMode}
+            visibleModules={visibleModules}
+            onOpenModule={openModule}
+            onClose={closeTour}
+          />
+        )}
         <Content
           active={safeActive}
           setActive={openModule}
@@ -474,15 +488,6 @@ export function LegalCrm() {
             openModule('clients');
           }}
         />
-        {tourOpen && (
-          <ProductTour
-            userId={session.user.id}
-            visibleModules={visibleModules}
-            onOpenModule={openModule}
-            onClose={closeTour}
-            onComplete={() => setTourDone(true)}
-          />
-        )}
       </main>
     </div>
   );

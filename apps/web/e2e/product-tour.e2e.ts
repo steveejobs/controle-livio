@@ -5,7 +5,7 @@ for (const viewport of [
   { width: 360, height: 800 },
   { width: 1440, height: 900 },
 ]) {
-  test(`sidebar SVG icons and guided product tour work at ${viewport.width}px`, async ({
+  test(`first-visit automatic tour, discreet replay and SVG icons work at ${viewport.width}px`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport);
@@ -64,28 +64,18 @@ for (const viewport of [
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Visão geral' })).toBeVisible();
 
-    if (viewport.width === 360) {
-      await page.getByRole('button', { name: 'Abrir navegação' }).click();
-    }
-
-    const navSvgs = page.locator('#primary-navigation nav button span.nav-icon svg');
-    await expect(navSvgs.first()).toBeVisible();
-    expect(await navSvgs.count()).toBeGreaterThanOrEqual(7);
-
-    await page.getByRole('button', { name: /Tour guiado/ }).click();
+    // Automático no primeiro acesso
+    const welcome = page.getByRole('complementary', { name: 'Boas-vindas ao tour guiado' });
+    await expect(welcome).toBeVisible();
+    await welcome.getByRole('button', { name: 'Começar tour' }).click();
 
     const tour = page.getByRole('region', { name: 'Tour guiado do sistema' });
     await expect(tour).toBeVisible();
-    await expect(
-      tour.getByRole('heading', { name: 'Explore o Little Bird no seu ritmo' }),
-    ).toBeVisible();
-
-    await tour.getByRole('button', { name: 'Próximo' }).click();
     await expect(tour.getByRole('heading', { name: 'Visão geral do escritório' })).toBeVisible();
 
     await tour.getByRole('button', { name: 'Próximo' }).click();
     await expect(
-      tour.getByRole('heading', { name: 'Clientes e cadastro com leitura de documento' }),
+      tour.getByRole('heading', { name: 'Clientes e leitura de documento (OCR)' }),
     ).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Clientes', exact: true })).toBeVisible();
 
@@ -104,5 +94,21 @@ for (const viewport of [
 
     await page.keyboard.press('Escape');
     await expect(tour).toHaveCount(0);
+
+    // Após recarregar, não abre sozinho de novo
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Visão geral' })).toBeVisible();
+    await expect(welcome).toHaveCount(0);
+
+    // Continua acessível de forma discreta pelo botão Rever tour
+    if (viewport.width === 360) {
+      await page.getByRole('button', { name: 'Abrir navegação' }).click();
+    }
+    const navSvgs = page.locator('#primary-navigation nav button span.nav-icon svg');
+    await expect(navSvgs.first()).toBeVisible();
+    expect(await navSvgs.count()).toBeGreaterThanOrEqual(7);
+
+    await page.getByRole('button', { name: 'Rever tour' }).click();
+    await expect(tour).toBeVisible();
   });
 }
