@@ -5,7 +5,7 @@ for (const viewport of [
   { width: 360, height: 800 },
   { width: 1440, height: 900 },
 ]) {
-  test(`first-visit automatic tour, discreet replay and SVG icons work at ${viewport.width}px`, async ({
+  test(`first-visit spotlight tour, minimize/expand, discreet replay and SVG icons work at ${viewport.width}px`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport);
@@ -24,6 +24,7 @@ for (const viewport of [
             permissions: [
               'reports:view',
               'clients:view',
+              'clients:create',
               'matters:view',
               'documents:view',
               'tasks:view',
@@ -64,24 +65,34 @@ for (const viewport of [
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Visão geral' })).toBeVisible();
 
-    // Automático no primeiro acesso
     const welcome = page.getByRole('complementary', { name: 'Boas-vindas ao tour guiado' });
     await expect(welcome).toBeVisible();
     await welcome.getByRole('button', { name: 'Começar tour' }).click();
 
     const tour = page.getByRole('region', { name: 'Tour guiado do sistema' });
     await expect(tour).toBeVisible();
+    await expect(tour.getByRole('heading', { name: 'Busca global no topo' })).toBeVisible();
+    await expect(page.locator('.tour-spotlight')).toBeVisible();
+
+    await tour.getByRole('button', { name: 'Próximo' }).click();
     await expect(tour.getByRole('heading', { name: 'Visão geral do escritório' })).toBeVisible();
 
     await tour.getByRole('button', { name: 'Próximo' }).click();
     await expect(
-      tour.getByRole('heading', { name: 'Clientes e leitura de documento (OCR)' }),
+      tour.getByRole('heading', { name: 'Clientes: cadastrar, ler documento e editar na ficha' }),
     ).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Clientes', exact: true })).toBeVisible();
+    await expect(page.locator('.tour-spotlight')).toBeVisible();
+
+    // Testar recolher para editar na tela e expandir de volta
+    await tour.getByRole('button', { name: 'Recolher tour para testar a tela' }).click();
+    await expect(page.getByRole('region', { name: 'Tour guiado recolhido' })).toBeVisible();
+    await page.getByRole('button', { name: /Expandir/ }).click();
+    await expect(tour).toBeVisible();
 
     await tour.getByRole('button', { name: 'Ver tópicos' }).click();
-    await expect(tour.getByRole('button', { name: /Usuários, permissões/ })).toHaveCount(0);
-    await tour.getByRole('button', { name: /Tarefas, prazos e comentários/ }).click();
+    await expect(tour.getByRole('button', { name: /Resumo automático de acessos/ })).toHaveCount(0);
+    await tour.getByRole('button', { name: /Tarefas: delegar, filtrar e comentar/ }).click();
     await expect(page.getByRole('heading', { name: 'Tarefas', exact: true })).toBeVisible();
 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
@@ -95,12 +106,10 @@ for (const viewport of [
     await page.keyboard.press('Escape');
     await expect(tour).toHaveCount(0);
 
-    // Após recarregar, não abre sozinho de novo
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Visão geral' })).toBeVisible();
     await expect(welcome).toHaveCount(0);
 
-    // Continua acessível de forma discreta pelo botão Rever tour
     if (viewport.width === 360) {
       await page.getByRole('button', { name: 'Abrir navegação' }).click();
     }

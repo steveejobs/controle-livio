@@ -468,6 +468,7 @@ export function LegalCrm() {
             userId={session.user.id}
             initialMode={tourMode}
             visibleModules={visibleModules}
+            isAdministrator={session.user.isAdministrator ?? false}
             onOpenModule={openModule}
             onClose={closeTour}
           />

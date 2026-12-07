@@ -318,7 +318,12 @@ export function TeamManagement({
         </section>
       )}
       {isAdministrator && (
-        <form className="surface form-grid" data-reveal onSubmit={saveAccessAlerts}>
+        <form
+          className="surface form-grid"
+          aria-label="Resumo de acessos"
+          data-reveal
+          onSubmit={saveAccessAlerts}
+        >
           <div className="form-wide">
             <p className="eyebrow">Segurança da equipe</p>
             <h2>Resumo de acessos</h2>
