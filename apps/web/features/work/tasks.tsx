@@ -2,10 +2,26 @@
 
 import { Fragment, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../lib/api';
+import { ListExamplePreview, type PreviewItem } from '../shared/empty-preview';
 import { formatDate } from '../shared/format';
 import { LoadMore } from '../shared/load-more';
 import { useApiData } from '../shared/use-api-data';
 import { usePaginatedData } from '../shared/use-paginated-data';
+
+const TASK_EXAMPLES: readonly PreviewItem[] = [
+  {
+    eyebrow: 'Exemplo · Prazo hoje · Lembrete interno ativo',
+    title: 'Protocolar contestação do cliente',
+    meta: 'Responsável: Dr. Gabriel · Comentários e histórico ficam registrados na própria tarefa',
+    badge: 'Urgente',
+  },
+  {
+    eyebrow: 'Exemplo · Prazo em 2 dias · Secretaria',
+    title: 'Confirmar documentos e procuração assinada',
+    meta: 'Responsável: Secretaria · Altere o status ou conclua em 1 clique',
+    badge: 'Média',
+  },
+];
 
 type Task = {
   id: string;
@@ -346,27 +362,36 @@ export function Tasks({ permissions }: { permissions: readonly string[] }) {
           </table>
         </div>
       ) : tasks.data && !tasks.error ? (
-        <div className="empty">
-          <strong>{filters.size ? 'Nenhuma tarefa com esses filtros' : 'Nenhuma tarefa'}</strong>
-          {filters.size ? (
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => {
-                setStatusFilter('');
-                setPriorityFilter('');
-              }}
-            >
-              Limpar filtros
-            </button>
-          ) : canCreate ? (
-            <button className="primary" onClick={() => setShowForm(true)}>
-              Criar primeira tarefa
-            </button>
-          ) : (
-            <span>As tarefas disponíveis para seu perfil aparecerão aqui.</span>
+        <>
+          <div className="empty">
+            <strong>{filters.size ? 'Nenhuma tarefa com esses filtros' : 'Nenhuma tarefa'}</strong>
+            {filters.size ? (
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  setStatusFilter('');
+                  setPriorityFilter('');
+                }}
+              >
+                Limpar filtros
+              </button>
+            ) : canCreate ? (
+              <button className="primary" onClick={() => setShowForm(true)}>
+                Criar primeira tarefa
+              </button>
+            ) : (
+              <span>As tarefas disponíveis para seu perfil aparecerão aqui.</span>
+            )}
+          </div>
+          {!filters.size && (
+            <ListExamplePreview
+              headline="Como ficam as Tarefas na prática"
+              caption="Delegue atividades com prazo, prioridade, lembretes internos e comentários registrados."
+              items={TASK_EXAMPLES}
+            />
           )}
-        </div>
+        </>
       ) : null}
     </section>
   );

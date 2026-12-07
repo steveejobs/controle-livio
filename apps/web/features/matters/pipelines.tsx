@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../lib/api';
+import { ListExamplePreview, type PreviewItem } from '../shared/empty-preview';
 import { useApiData } from '../shared/use-api-data';
 
 type Stage = {
@@ -18,6 +19,39 @@ const pipelineKindLabels: Record<string, string> = {
   COMMERCIAL: 'Comercial',
   LEGAL: 'Jurídico',
   COLLECTION: 'Cobrança',
+};
+
+const PIPELINE_EXAMPLES: readonly PreviewItem[] = [
+  {
+    eyebrow: 'Fluxo Jurídico · aparece em Processos e CRM',
+    title: 'Processos jurídicos',
+    meta: 'Etapas: Triagem → Petição inicial → Em andamento → Audiência → Encerrado',
+    badge: 'Jurídico',
+  },
+  {
+    eyebrow: 'Fluxo Comercial · aparece em CRM jurídico e comercial',
+    title: 'Atendimento comercial',
+    meta: 'Etapas: Novo contato → Proposta enviada → Fechado (converte para processo)',
+    badge: 'Comercial',
+  },
+  {
+    eyebrow: 'Fluxo de Cobrança · aparece em Cobrança',
+    title: 'Cobrança e acordos',
+    meta: 'Etapas: Contato inicial → Em negociação → Acordo fechado',
+    badge: 'Cobrança',
+  },
+];
+
+const DEFAULT_LEGAL_PIPELINE = {
+  name: 'Processos jurídicos',
+  kind: 'LEGAL',
+  stages: [
+    { name: 'Triagem', position: 0, color: '#4e7969', isTerminal: false },
+    { name: 'Petição inicial', position: 1, color: '#2d6a8e', isTerminal: false },
+    { name: 'Em andamento', position: 2, color: '#3b6d5c', isTerminal: false },
+    { name: 'Audiência', position: 3, color: '#9c6626', isTerminal: false },
+    { name: 'Encerrado', position: 4, color: '#173f38', isTerminal: true },
+  ],
 };
 
 export function Pipelines({ permissions }: { permissions: readonly string[] }) {
@@ -245,10 +279,38 @@ export function Pipelines({ permissions }: { permissions: readonly string[] }) {
           ))}
         </div>
       ) : (
-        <div className="empty">
-          <strong>Nenhum pipeline</strong>
-          <span>Crie o primeiro fluxo de trabalho.</span>
-        </div>
+        <>
+          <div className="empty">
+            <strong>Nenhum pipeline</strong>
+            <span>
+              Crie o primeiro fluxo de trabalho ou comece com o modelo padrão de escritório.
+            </span>
+            {canManage && (
+              <button
+                type="button"
+                className="primary"
+                disabled={busy}
+                onClick={() =>
+                  void perform(
+                    () =>
+                      api('/pipelines', {
+                        method: 'POST',
+                        body: JSON.stringify(DEFAULT_LEGAL_PIPELINE),
+                      }),
+                    'Fluxo jurídico padrão criado com 5 etapas.',
+                  )
+                }
+              >
+                Criar fluxo jurídico padrão
+              </button>
+            )}
+          </div>
+          <ListExamplePreview
+            headline="Exemplos de fluxos que você pode configurar"
+            caption="Cada fluxo organiza os cartões em colunas nas telas de Processos, CRM e Cobrança."
+            items={PIPELINE_EXAMPLES}
+          />
+        </>
       )}
     </section>
   );

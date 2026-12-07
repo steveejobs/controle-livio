@@ -5,6 +5,7 @@ import type { FormEvent } from 'react';
 import { ApiError, api } from '../../lib/api';
 import { Empty, Loading, Notice, Title } from '../shared/crm-ui';
 import { ClientSelectField } from '../shared/client-select-field';
+import { BoardExamplePreview } from '../shared/empty-preview';
 import { LoadMore } from '../shared/load-more';
 import { usePaginatedData } from '../shared/use-paginated-data';
 import { MatterConversion } from './matter-conversion';
@@ -92,6 +93,59 @@ function isConvertible(matter: Matter) {
   );
 }
 
+const DEFAULT_PIPELINE_PRESETS: Readonly<
+  Record<
+    'LEGAL' | 'COMMERCIAL' | 'COLLECTION',
+    {
+      buttonLabel: string;
+      payload: {
+        name: string;
+        kind: 'LEGAL' | 'COMMERCIAL' | 'COLLECTION';
+        stages: Array<{ name: string; position: number; color: string; isTerminal: boolean }>;
+      };
+    }
+  >
+> = {
+  LEGAL: {
+    buttonLabel: 'Criar fluxo jurídico padrão',
+    payload: {
+      name: 'Processos jurídicos',
+      kind: 'LEGAL',
+      stages: [
+        { name: 'Triagem', position: 0, color: '#4e7969', isTerminal: false },
+        { name: 'Petição inicial', position: 1, color: '#2d6a8e', isTerminal: false },
+        { name: 'Em andamento', position: 2, color: '#3b6d5c', isTerminal: false },
+        { name: 'Audiência', position: 3, color: '#9c6626', isTerminal: false },
+        { name: 'Encerrado', position: 4, color: '#173f38', isTerminal: true },
+      ],
+    },
+  },
+  COMMERCIAL: {
+    buttonLabel: 'Criar fluxo comercial padrão',
+    payload: {
+      name: 'Atendimento comercial',
+      kind: 'COMMERCIAL',
+      stages: [
+        { name: 'Novo contato', position: 0, color: '#4e7969', isTerminal: false },
+        { name: 'Proposta enviada', position: 1, color: '#2d6a8e', isTerminal: false },
+        { name: 'Fechado', position: 2, color: '#173f38', isTerminal: true },
+      ],
+    },
+  },
+  COLLECTION: {
+    buttonLabel: 'Criar fluxo de cobrança padrão',
+    payload: {
+      name: 'Cobrança e acordos',
+      kind: 'COLLECTION',
+      stages: [
+        { name: 'Contato inicial', position: 0, color: '#9c6626', isTerminal: false },
+        { name: 'Em negociação', position: 1, color: '#2d6a8e', isTerminal: false },
+        { name: 'Acordo fechado', position: 2, color: '#173f38', isTerminal: true },
+      ],
+    },
+  },
+};
+
 export function MatterBoard({
   kind,
   title,
@@ -108,10 +162,17 @@ export function MatterBoard({
   onSelectMatter?: (id: string | undefined) => void;
 }) {
   const canViewPipelines = permissions.includes('pipelines:view');
+  const canManagePipelines = permissions.includes('pipelines:manage');
   const canViewClients = permissions.includes('clients:view');
   const canCreate = permissions.includes('matters:create');
   const canMove = permissions.includes('matters:update');
   const canConvert = canMove && canViewPipelines && !clientRestricted;
+  const previewVariant: 'LEGAL' | 'COMMERCIAL' | 'COLLECTION' =
+    kind === 'COLLECTION'
+      ? 'COLLECTION'
+      : kind === 'COMMERCIAL' || Array.isArray(kind)
+        ? 'COMMERCIAL'
+        : 'LEGAL';
   const description = Array.isArray(kind)
     ? 'Acompanhe oportunidades e processos jurídicos em seus respectivos fluxos.'
     : kind === 'COMMERCIAL'
@@ -754,7 +815,43 @@ export function MatterBoard({
           onOpenTimeline={setTimelineMatterId}
         />
       ) : (
-        <Empty>Crie e configure um pipeline antes de movimentar processos.</Empty>
+        <>
+          <div className="empty">
+            <strong>Nenhum registro para mostrar</strong>
+            <span>Crie e configure um pipeline antes de movimentar processos.</span>
+            {canManagePipelines && (
+              <button
+                type="button"
+                className="primary"
+                disabled={moving === 'default-pipeline'}
+                onClick={async () => {
+                  const preset = DEFAULT_PIPELINE_PRESETS[previewVariant];
+                  setMoving('default-pipeline');
+                  setFeedback(undefined);
+                  try {
+                    await api('/pipelines', {
+                      method: 'POST',
+                      body: JSON.stringify(preset.payload),
+                    });
+                    setFeedback(`${preset.payload.name} criado com etapas prontas.`);
+                    reloadPipes();
+                  } catch (caught) {
+                    setFeedback(
+                      `Erro: ${caught instanceof ApiError ? caught.message : 'fluxo não criado'}`,
+                    );
+                  } finally {
+                    setMoving(undefined);
+                  }
+                }}
+              >
+                {moving === 'default-pipeline'
+                  ? 'Criando fluxo…'
+                  : DEFAULT_PIPELINE_PRESETS[previewVariant].buttonLabel}
+              </button>
+            )}
+          </div>
+          <BoardExamplePreview variant={previewVariant} />
+        </>
       )}
       {matters && (
         <LoadMore

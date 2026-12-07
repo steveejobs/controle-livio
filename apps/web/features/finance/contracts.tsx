@@ -10,10 +10,26 @@ import {
 } from './contract-values';
 import { formatDate, formatMoney } from '../shared/format';
 import { ClientSelectField } from '../shared/client-select-field';
+import { ListExamplePreview, type PreviewItem } from '../shared/empty-preview';
 import { LoadMore } from '../shared/load-more';
 import { usePaginatedData } from '../shared/use-paginated-data';
 import { ServiceSelection } from './service-selection';
 import { ContractHearings, type ContractHearingDraft } from './contract-hearings';
+
+const CONTRACT_EXAMPLES: readonly PreviewItem[] = [
+  {
+    eyebrow: 'Exemplo · Honorários fixos · Gera parcelas automáticas em Recebíveis',
+    title: 'HON-2026-001 · Ação cível de cobrança',
+    meta: 'Cliente: Exemplo · R$ 4.500,00 em 3 parcelas mensais · Vigência 12 meses',
+    badge: 'Ativo',
+  },
+  {
+    eyebrow: 'Exemplo · Modelo misto (fixo + êxito)',
+    title: 'HON-2026-002 · Assessoria contratual empresarial',
+    meta: 'Cliente: Exemplo · R$ 2.000,00 + 20% do êxito · Alimenta relatórios por moeda',
+    badge: 'Ativo',
+  },
+];
 
 type Client = { id: string; displayName: string };
 type Contract = {
@@ -258,10 +274,17 @@ export function Contracts({ permissions }: { permissions: readonly string[] }) {
           </table>
         </div>
       ) : (
-        <div className="empty">
-          <strong>Nenhum contrato</strong>
-          <span>Cadastre o primeiro contrato de honorários.</span>
-        </div>
+        <>
+          <div className="empty">
+            <strong>Nenhum contrato</strong>
+            <span>Cadastre o primeiro contrato de honorários.</span>
+          </div>
+          <ListExamplePreview
+            headline="Como ficam os Contratos na prática"
+            caption="Cadastre honorários fixos, por êxito ou mistos com geração de parcelas em Recebíveis."
+            items={CONTRACT_EXAMPLES}
+          />
+        </>
       )}
       {contracts.data && (
         <LoadMore

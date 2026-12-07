@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../lib/api';
+import { ListExamplePreview, type PreviewItem } from '../shared/empty-preview';
 import { useApiData } from '../shared/use-api-data';
 import {
   CalendarRecurrenceFields,
@@ -9,6 +10,21 @@ import {
   recurrenceLabel,
 } from './calendar-recurrence-fields';
 import { HearingReminderOptions } from './hearing-reminder-options';
+
+const CALENDAR_EXAMPLES: readonly PreviewItem[] = [
+  {
+    eyebrow: 'Exemplo · Audiência · Lembrete automático antes do horário',
+    title: 'Audiência de conciliação — 2ª Vara Cível',
+    meta: 'Local: Videoconferência · Vinculada ao processo e com notificação automática',
+    badge: 'Agendada',
+  },
+  {
+    eyebrow: 'Exemplo · Recorrência semanal · Toda segunda-feira às 09:00',
+    title: 'Reunião de alinhamento de prazos da equipe',
+    meta: 'Você pode editar uma única ocorrência, pausar ou retomar toda a série',
+    badge: 'Recorrente',
+  },
+];
 
 type CalendarEvent = {
   id: string;
@@ -380,16 +396,25 @@ export function Calendar({ permissions }: { permissions: readonly string[] }) {
           ))}
         </div>
       ) : events.data && !events.error ? (
-        <div className="empty">
-          <strong>Nenhum compromisso agendado</strong>
-          <span>
-            {period
-              ? 'Limpe o período para consultar outras datas.'
-              : canCreate
-                ? 'Use “Novo compromisso” para começar.'
-                : 'Os compromissos disponíveis para seu perfil aparecerão aqui.'}
-          </span>
-        </div>
+        <>
+          <div className="empty">
+            <strong>Nenhum compromisso agendado</strong>
+            <span>
+              {period
+                ? 'Limpe o período para consultar outras datas.'
+                : canCreate
+                  ? 'Use “Novo compromisso” para começar.'
+                  : 'Os compromissos disponíveis para seu perfil aparecerão aqui.'}
+            </span>
+          </div>
+          {!period && (
+            <ListExamplePreview
+              headline="Como fica a Agenda na prática"
+              caption="Audiências, prazos e reuniões recorrentes com avisos automáticos no fuso do escritório."
+              items={CALENDAR_EXAMPLES}
+            />
+          )}
+        </>
       ) : null}
     </section>
   );
