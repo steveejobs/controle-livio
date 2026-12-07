@@ -143,6 +143,7 @@ describe('alertas financeiros', () => {
 
   it('reconcilia alertas de todos os destinatários ativos', async () => {
     const prisma = {
+      calendarEvent: { findMany: vi.fn().mockResolvedValue([]) },
       organizationMember: {
         findMany: vi.fn().mockResolvedValue([
           {
@@ -261,7 +262,10 @@ describe('alertas financeiros', () => {
     const findMany = vi.fn().mockResolvedValue([dueReminder]);
     const updateMany = vi.fn().mockResolvedValue({ count: 1 });
     const notifyUsers = vi.fn().mockResolvedValue({ sent: 1 });
-    const prisma = { notification: { findMany, updateMany } };
+    const prisma = {
+      calendarEvent: { findMany: vi.fn().mockResolvedValue([]) },
+      notification: { findMany, updateMany },
+    };
     const service = new NotificationsService(prisma as never, { notifyUsers } as never);
 
     await expect(service.reconcileHearingReminders()).resolves.toEqual({ sent: 1, recipients: 1 });
@@ -288,6 +292,7 @@ describe('alertas financeiros', () => {
   it('não duplica push quando outra execução já marcou o aviso como enviado', async () => {
     const notifyUsers = vi.fn();
     const prisma = {
+      calendarEvent: { findMany: vi.fn().mockResolvedValue([]) },
       notification: {
         findMany: vi.fn().mockResolvedValue([
           {
@@ -302,6 +307,35 @@ describe('alertas financeiros', () => {
     const service = new NotificationsService(prisma as never, { notifyUsers } as never);
 
     await expect(service.reconcileHearingReminders()).resolves.toEqual({ sent: 0, recipients: 0 });
+    expect(notifyUsers).not.toHaveBeenCalled();
+  });
+
+  it('encerra avisos pendentes de ocorrências que venceram durante a indisponibilidade', async () => {
+    const notifyUsers = vi.fn();
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const prisma = {
+      calendarEvent: { findMany: vi.fn().mockResolvedValue([]) },
+      notification: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'expired-recurring-hearing',
+            organizationId: actor.organizationId,
+            userId: actor.userId,
+            metadata: {
+              originalStartsAt: '2026-01-01T12:00:00.000Z',
+              startsAt: '2026-01-01T12:00:00.000Z',
+            },
+          },
+        ]),
+        updateMany,
+      },
+    };
+    const service = new NotificationsService(prisma as never, { notifyUsers } as never);
+
+    await expect(service.reconcileHearingReminders()).resolves.toEqual({ sent: 0, recipients: 0 });
+    expect(updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { status: 'FAILED' } }),
+    );
     expect(notifyUsers).not.toHaveBeenCalled();
   });
 });

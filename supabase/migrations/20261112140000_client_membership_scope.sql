@@ -149,6 +149,14 @@ AS $$
     )
 $$;
 
+-- Managed Supabase databases can retain an explicit anon grant from default privileges.
+-- Remove that grant while retaining authenticated and service-role access.
+REVOKE EXECUTE ON FUNCTION
+  public.has_permission(uuid, text, text),
+  public.current_client_id(uuid),
+  public.current_organization_ids()
+FROM PUBLIC, anon;
+
 DO $$
 BEGIN
   IF has_function_privilege('anon', 'public.has_permission(uuid,text,text)', 'EXECUTE')

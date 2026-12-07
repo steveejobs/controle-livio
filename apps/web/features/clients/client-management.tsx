@@ -12,20 +12,23 @@ import type { Client } from './client.types';
 import { formatTaxIdField, type ClientType } from './tax-id-format';
 
 export function ClientManagement({
-  initialClientId,
+  selectedClientId: selected,
   onSelectedClientChange,
   permissions = [],
 }: {
-  initialClientId?: string;
-  onSelectedClientChange?: (id?: string) => void;
+  selectedClientId?: string;
+  onSelectedClientChange: (id?: string) => void;
   permissions?: readonly string[];
 }) {
-  const [selected, setSelected] = useState(initialClientId);
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
+  const [reactivating, setReactivating] = useState<string>();
+  const [reactivationError, setReactivationError] = useState<string>();
   const [showForm, setShowForm] = useState(false);
   const [guidedClientId, setGuidedClientId] = useState<string>();
   const [submitError, setSubmitError] = useState<string>();
+  const [listFeedback, setListFeedback] = useState<string>();
   const [scanNotice, setScanNotice] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [clientType, setClientType] = useState<ClientType>('PERSON');
@@ -40,29 +43,58 @@ export function ClientManagement({
     const timer = window.setTimeout(() => setQuery(search.trim()), 300);
     return () => window.clearTimeout(timer);
   }, [search]);
-  const clients = usePaginatedData<Client>(
-    `/clients${query ? `?search=${encodeURIComponent(query)}` : ''}`,
-  );
+  const canReactivate = permissions.includes('clients:update');
+  const archived = canReactivate && showArchived;
+  const params = new URLSearchParams();
+  if (query) params.set('search', query);
+  if (archived) params.set('state', 'archived');
+  const clients = usePaginatedData<Client>(params.size ? `/clients?${params}` : '/clients');
   const { data, error, reload } = clients;
 
   const selectClient = (id?: string) => {
-    setSelected(id);
+    setListFeedback(undefined);
     setClientNotice(undefined);
-    onSelectedClientChange?.(id);
+    onSelectedClientChange(id);
   };
 
   const canCreate = permissions.includes('clients:create');
   if (selected)
     return (
       <ClientDetail
+        key={selected}
         clientId={selected}
         onBack={() => selectClient(undefined)}
+        onArchived={() => {
+          selectClient(undefined);
+          setGuidedClientId(undefined);
+          setListFeedback('Cliente arquivado.');
+          reload();
+        }}
         permissions={permissions}
         startGuidedOnboarding={selected === guidedClientId}
         onGuidedOnboardingComplete={() => setGuidedClientId(undefined)}
         initialFeedback={clientNotice}
       />
     );
+
+  const reactivate = async (client: Client) => {
+    if (!window.confirm(`Reativar “${client.displayName}” e voltar o cadastro à lista ativa?`))
+      return;
+    setReactivating(client.id);
+    setListFeedback(undefined);
+    setReactivationError(undefined);
+    try {
+      await api(`/clients/${client.id}/reactivate`, { method: 'PATCH' });
+      setListFeedback('Cliente reativado.');
+      reload();
+    } catch (error) {
+      setReactivationError(
+        error instanceof ApiError ? error.message : 'Não foi possível reativar o cadastro.',
+      );
+    } finally {
+      setReactivating(undefined);
+    }
+  };
 
   const create = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -222,6 +254,16 @@ export function ClientManagement({
           </button>
         )}
       </header>
+      {listFeedback && (
+        <div className="notice notice-success" role="status">
+          {listFeedback}
+        </div>
+      )}
+      {reactivationError && (
+        <div className="notice notice-error" role="alert">
+          {reactivationError}
+        </div>
+      )}
       {showForm && canCreate && (
         <form className="surface form-grid" data-reveal onSubmit={create}>
           <fieldset className="form-wide onboarding-section">
@@ -450,13 +492,32 @@ export function ClientManagement({
           </button>
         </form>
       )}
-      <input
-        className="search"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-        placeholder="Pesquisar nome, CPF/CNPJ, telefone ou e-mail"
-        aria-label="Pesquisar clientes"
-      />
+      <div className="form-grid">
+        <input
+          className="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Pesquisar nome, CPF/CNPJ, telefone ou e-mail"
+          aria-label="Pesquisar clientes"
+        />
+        {canReactivate && (
+          <label>
+            Situação dos clientes
+            <select
+              value={archived ? 'archived' : 'active'}
+              disabled={Boolean(reactivating)}
+              onChange={(event) => {
+                setShowArchived(event.target.value === 'archived');
+                setListFeedback(undefined);
+                setReactivationError(undefined);
+              }}
+            >
+              <option value="active">Ativos</option>
+              <option value="archived">Arquivados</option>
+            </select>
+          </label>
+        )}
+      </div>
       {error && !data && (
         <div role="alert" className="notice notice-error">
           {error.message}
@@ -496,9 +557,19 @@ export function ClientManagement({
                   <td>{client.email || client.phone || '—'}</td>
                   <td>{formatDate(client.updatedAt)}</td>
                   <td>
-                    <button className="table-action" onClick={() => selectClient(client.id)}>
-                      Abrir
-                    </button>
+                    {archived ? (
+                      <button
+                        className="table-action"
+                        disabled={Boolean(reactivating)}
+                        onClick={() => void reactivate(client)}
+                      >
+                        {reactivating === client.id ? 'Reativando…' : 'Reativar'}
+                      </button>
+                    ) : (
+                      <button className="table-action" onClick={() => selectClient(client.id)}>
+                        Abrir
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -507,8 +578,10 @@ export function ClientManagement({
         </div>
       ) : !error ? (
         <div className="empty">
-          <strong>Nenhum cliente cadastrado</strong>
-          <span>Use “Novo cliente” para iniciar.</span>
+          <strong>
+            {archived ? 'Nenhum cliente arquivado' : 'Nenhum cliente ativo encontrado'}
+          </strong>
+          {!archived && canCreate && !query && <span>Use “Novo cliente” para iniciar.</span>}
         </div>
       ) : null}
       {data && (

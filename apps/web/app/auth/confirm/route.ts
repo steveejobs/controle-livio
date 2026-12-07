@@ -1,19 +1,27 @@
 import type { EmailOtpType } from '@supabase/supabase-js';
 import { NextResponse, type NextRequest } from 'next/server';
 import { createSupabaseServerClient } from '../../../lib/supabase/server';
-import { authenticationDestination } from '../../../lib/auth-redirect';
+import { authenticationDestination, previewAuthAccessUrl } from '../../../lib/auth-redirect';
 
-async function recordConfirmedAccess(accessToken: string) {
+async function recordConfirmedAccess(accessToken: string, request: NextRequest) {
+  const preview = process.env.VERCEL_ENV === 'preview';
   const apiUrl = process.env.NEXT_PUBLIC_API_URL;
-  if (!apiUrl) return;
+  const cookie = preview ? request.headers.get('cookie') : undefined;
+  const destination = preview
+    ? previewAuthAccessUrl(request.nextUrl.origin, process.env.VERCEL_URL)
+    : apiUrl && `${apiUrl.replace(/\/$/, '')}/auth/access`;
+  if (!destination || (preview && !cookie)) return;
   try {
-    await fetch(`${apiUrl}/auth/access`, {
+    await fetch(destination, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${accessToken}`,
         'Idempotency-Key': crypto.randomUUID(),
+        ...(cookie ? { Cookie: cookie } : {}),
       },
       cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
     });
   } catch {
     // Login must finish even during a temporary API outage.
@@ -37,7 +45,7 @@ export async function GET(request: NextRequest) {
         : { data: { session: null }, error: new Error('Missing authentication code') };
     if (!error) {
       if (type !== 'recovery' && data.session?.access_token) {
-        await recordConfirmedAccess(data.session.access_token);
+        await recordConfirmedAccess(data.session.access_token, request);
       }
       return NextResponse.redirect(new URL(next, request.url));
     }

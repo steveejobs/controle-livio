@@ -40,17 +40,19 @@ it('paginates older incidents deterministically without exporting upload ownersh
       count: vi.fn().mockResolvedValue(0),
     },
     storageUploadIntent: { count: vi.fn().mockResolvedValue(0) },
+    scheduledJobState: { findMany: vi.fn().mockResolvedValue([]) },
     $transaction: vi.fn((calls: Promise<unknown>[]) => Promise.all(calls)),
   };
   const service = new StorageRecoveryAdminService(
     prisma as never,
     {} as never,
-    {} as never,
+    { isPrivateBucketReady: vi.fn().mockResolvedValue(true) } as never,
     {} as never,
     { get: () => false } as never,
   );
   const result = await service.overview(actor, 'cursor');
   expect(result.nextCursor).toBe('49');
+  expect(result.operations).toEqual({ storageReady: true, scannerConfigured: false, jobs: [] });
   expect(findMany).toHaveBeenCalledWith(
     expect.objectContaining({
       where: { organizationId: actor.organizationId, state: 'OPEN' },

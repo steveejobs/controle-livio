@@ -140,14 +140,22 @@ export const paymentChangeDecisionSchema = z.object({
   note: z.string().trim().max(500).optional(),
 });
 
-export const renegotiationSchema = z.object({
-  reference: z.string().trim().min(1).max(80),
-  description: z.string().trim().min(2).max(500),
-  reason: z.string().trim().min(3).max(500),
-  issueDate: z.coerce.date(),
-  competenceDate: z.coerce.date().optional(),
-  installments: z.array(installmentSchema).min(1).max(240),
-});
+export const renegotiationSchema = z
+  .object({
+    reference: z.string().trim().min(1).max(80),
+    description: z.string().trim().min(2).max(500),
+    reason: z.string().trim().min(3).max(500),
+    issueDate: z.coerce.date(),
+    competenceDate: z.coerce.date().optional(),
+    installments: z.array(installmentSchema).min(1).max(240),
+  })
+  .refine(
+    ({ issueDate, installments }) => installments.some(({ dueDate }) => dueDate >= issueDate),
+    {
+      message: 'O último vencimento deve ser igual ou posterior à data de emissão',
+      path: ['installments'],
+    },
+  );
 
 export const createExpenseSchema = z.object({
   clientId: z.string().uuid().optional(),
@@ -226,6 +234,18 @@ export const financeListQuerySchema = z.object({
   status: z.string().max(40).optional(),
 });
 
+export const paymentListQuerySchema = financeListQuerySchema
+  .extend({
+    status: z.enum(['PENDING', 'CONFIRMED', 'REVERSED', 'FAILED']).optional(),
+    from: z.iso.date().optional(),
+    to: z.iso.date().optional(),
+  })
+  .refine(({ from, to }) => !from || !to || from <= to, {
+    message: 'Período inválido',
+    path: ['to'],
+  });
+
+export type PaymentListQuery = z.infer<typeof paymentListQuerySchema>;
 export type CreateContractInput = z.infer<typeof createContractSchema>;
 export type CreateServiceCatalogItemInput = z.infer<typeof createServiceCatalogItemSchema>;
 export type CreateReceivableInput = z.infer<typeof createReceivableSchema>;

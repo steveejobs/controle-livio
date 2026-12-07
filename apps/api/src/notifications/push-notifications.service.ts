@@ -37,21 +37,25 @@ export class PushNotificationsService {
     if (!this.vapidConfiguration())
       throw new ConflictException('As notificações deste navegador ainda não estão configuradas');
 
-    await this.prisma.webPushSubscription.upsert({
-      where: { endpoint: input.endpoint },
-      create: {
-        organizationId: actor.organizationId,
-        userId: actor.userId,
-        endpoint: input.endpoint,
-        p256dh: input.keys.p256dh,
-        auth: input.keys.auth,
-      },
-      update: {
-        organizationId: actor.organizationId,
-        userId: actor.userId,
-        p256dh: input.keys.p256dh,
-        auth: input.keys.auth,
-      },
+    const owner = {
+      organizationId: actor.organizationId,
+      userId: actor.userId,
+      endpoint: input.endpoint,
+    };
+    const keys = { p256dh: input.keys.p256dh, auth: input.keys.auth };
+    await this.prisma.$transaction(async (transaction) => {
+      const created = await transaction.webPushSubscription.createMany({
+        data: { ...owner, ...keys },
+        skipDuplicates: true,
+      });
+      if (created.count) return;
+
+      const renewed = await transaction.webPushSubscription.updateMany({
+        where: owner,
+        data: keys,
+      });
+      if (!renewed.count)
+        throw new ConflictException('Este dispositivo já está vinculado a outra conta');
     });
     return { enabled: true };
   }

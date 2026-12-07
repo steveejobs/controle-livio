@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import { SigningExperience } from '../../../features/documents/signing-experience';
+import { PRODUCT_NAME } from '../../../lib/product-brand';
 
 export const metadata: Metadata = {
-  title: 'Assinatura de documento · Lívio',
+  title: `Assinatura de documento · ${PRODUCT_NAME}`,
   robots: { index: false, follow: false },
 };
 

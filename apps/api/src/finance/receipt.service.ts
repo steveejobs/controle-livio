@@ -13,7 +13,6 @@ import { AuditService } from '../common/audit.service';
 import { pageResult, pageWindow } from '../common/schemas';
 import { DocumentsService } from '../documents/documents.service';
 import { DocumentScannerService } from '../documents/document-scanner.service';
-import { StorageService } from '../documents/storage.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { FinanceService } from './finance.service';
 import { ReceiptExtractionService } from './receipt-extraction.service';
@@ -51,7 +50,6 @@ export class ReceiptService {
     private readonly documents: DocumentsService,
     private readonly scanner: DocumentScannerService,
     private readonly extraction: ReceiptExtractionService,
-    private readonly storage: StorageService,
     private readonly audit: AuditService,
   ) {}
 

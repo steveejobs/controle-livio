@@ -13,16 +13,29 @@
 
 ## Desenvolvimento e operação
 
-| Documento                                    | Conteúdo                                      |
-| -------------------------------------------- | --------------------------------------------- |
-| [Ambientes](ENVIRONMENTS.md)                 | Destinos permitidos, credenciais e isolamento |
-| [Segurança](SECURITY.md)                     | Autenticação, permissões e proteção de dados  |
-| [Publicação](DEPLOYMENT.md)                  | Build, configuração, verificação e promoção   |
-| [Candidata de entrega](RELEASE_CANDIDATE.md) | Critérios e pendências da publicação atual    |
-| [Cobertura de QA](QA_COVERAGE.md)            | Tipos de teste e execução                     |
-| [Homologação](HOMOLOGACAO_2026_11_22.md)     | Resultados comprovados e limites              |
-| [Performance](PERFORMANCE.md)                | Métricas, bundle e interpretação              |
-| [Infraestrutura](infra/)                     | Scanner, email, runtime e templates           |
-| [Ferramentas](../tools/README.md)            | Utilitários por domínio                       |
+| Documento                                            | Conteúdo                                      |
+| ---------------------------------------------------- | --------------------------------------------- |
+| [Ambientes](ENVIRONMENTS.md)                         | Destinos permitidos, credenciais e isolamento |
+| [Segurança](SECURITY.md)                             | Autenticação, permissões e proteção de dados  |
+| [Publicação](DEPLOYMENT.md)                          | Build, configuração, verificação e promoção   |
+| [Candidata de novembro](RELEASE_CANDIDATE.md)        | Registro da publicação anterior               |
+| [Cobertura de QA](QA_COVERAGE.md)                    | Tipos de teste e execução                     |
+| [Homologação de novembro](HOMOLOGACAO_2026_11_22.md) | Resultados da rodada anterior                 |
+| [Performance](PERFORMANCE.md)                        | Métricas, bundle e interpretação              |
+| [Infraestrutura](infra/)                             | Scanner, email, runtime e templates           |
+| [Ferramentas](../tools/README.md)                    | Utilitários por domínio                       |
 
-Os históricos de execução foram retirados desta árvore e preservados em arquivo privado. A documentação versionada deve explicar o sistema atual; logs, capturas, dumps, CSVs e inventários gerados ficam fora do repositório.
+## Release 1.0
+
+Os entregáveis operacionais ficam no diretório local de homologação `docs/homologacao/2026-12-01/`.
+
+| Entregável                           | Conteúdo                                            |
+| ------------------------------------ | --------------------------------------------------- |
+| `RELATORIO_ACEITE_LIVIO_1_0.md`      | Aceites comprovados e pendências                    |
+| `MATRIZ_FUNCIONAL_COMPLETA.csv`      | Critérios e evidências por capacidade               |
+| `MANIFESTO_RELEASE_FINAL.json`       | Identidade, escopo e hashes das candidatas          |
+| `RELATORIO_HOMOLOGACAO_HOSPEDADA.md` | Destinos, pré-requisitos e provas do ambiente       |
+| `OPERACOES.md`                       | Operação, monitoramento e conservação de evidências |
+| `RELATORIO_BACKUP_RESTORE.md`        | Backup, restauração e resultados de recuperação     |
+
+Guarde evidências brutas em uma pasta privada autorizada. Registre no manual operacional a localização, a origem e os hashes das evidências preservadas.

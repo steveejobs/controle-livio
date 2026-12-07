@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { ApiError, api } from '../../lib/api';
+import { PRODUCT_NAME } from '../../lib/product-brand';
 
 type PushConfig = { enabled: boolean; publicKey?: string; subscriptions: string[] };
 type PushState = 'loading' | 'off' | 'on' | 'unsupported' | 'blocked';
@@ -78,9 +79,7 @@ export function PushNotificationSettings() {
     setMessage(undefined);
     try {
       if (isAppleMobile() && !isStandalone()) {
-        setMessage(
-          'No iPhone ou iPad, primeiro instale o Lívio pela opção acima e abra pelo ícone da tela inicial.',
-        );
+        setMessage(`No iPhone ou iPad, instale ${PRODUCT_NAME} e abra pelo ícone da tela inicial.`);
         return;
       }
       if (!config?.enabled || !config.publicKey) {
@@ -111,7 +110,7 @@ export function PushNotificationSettings() {
         body: JSON.stringify(subscription.toJSON()),
       });
       setState('on');
-      setMessage('Este dispositivo está pronto para receber notificações do Lívio.');
+      setMessage('Este dispositivo está pronto para receber notificações.');
     } catch (error) {
       setMessage(
         error instanceof ApiError
@@ -170,10 +169,10 @@ export function PushNotificationSettings() {
     <section className="surface notification-push" aria-labelledby="notification-push-title">
       <div>
         <p className="eyebrow">Neste dispositivo</p>
-        <h2 id="notification-push-title">Notificações do Lívio</h2>
+        <h2 id="notification-push-title">Notificações do {PRODUCT_NAME}</h2>
         <p>
-          Receba avisos do sistema mesmo quando o Lívio estiver fechado. A permissão é independente
-          para cada celular ou computador.
+          Receba avisos mesmo quando o aplicativo estiver fechado. A permissão é independente para
+          cada celular ou computador.
         </p>
         {state === 'unsupported' && (
           <p role="status">Este navegador não oferece notificações em segundo plano.</p>

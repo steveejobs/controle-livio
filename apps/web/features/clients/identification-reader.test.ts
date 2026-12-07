@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { parseIdentificationText } from './identification-reader';
+import {
+  parseClassifiedIdentificationText,
+  parseIdentificationText,
+} from './identification-reader';
 
 describe('leitura de dados de documento', () => {
   it('preserves the valid CPF from stage 5.5-R when its digits are recognized exactly', () => {
@@ -60,4 +63,108 @@ describe('leitura de dados de documento', () => {
       issuingAuthority: 'SSP/MA',
     });
   });
+
+  it('encontra o CPF rotulado depois de uma menção a CPF no título', () => {
+    expect(
+      parseIdentificationText('CARTÃO DO CPF\nNOME: PESSOA SINTÉTICA\nCPF: 529.982.247-25'),
+    ).toEqual({
+      name: 'PESSOA SINTÉTICA',
+      cpf: '52998224725',
+    });
+  });
+
+  it('não troca a linha de naturalidade ou a data de expedição por campos vazios', () => {
+    expect(
+      parseIdentificationText(
+        'NOME:\nNATURALIDADE: LUGAR FICTÍCIO\nNASCIMENTO:\nDATA DE EXPEDIÇÃO: 24/05/2020',
+      ),
+    ).toEqual({});
+  });
+
+  it('omite CPF ambíguo quando há dois valores válidos distintos', () => {
+    expect(parseIdentificationText('CPF: 529.982.247-25\nCPF: 870.919.947-01')).toEqual({});
+  });
+});
+
+describe('leitura por tipo de identificação', () => {
+  it('usa o campo CPF combinado da CIN sem reaproveitar o número como RG', () => {
+    expect(
+      parseClassifiedIdentificationText(
+        'CARTEIRA DE IDENTIDADE NACIONAL\nNOME / NAME\nPESSOA FICTÍCIA\nREGISTRO GERAL - CPF / PERSONAL NUMBER\n111.444.777-35',
+      ),
+    ).toEqual({ kind: 'CIN', fields: { name: 'PESSOA FICTÍCIA', cpf: '11144477735' } });
+  });
+
+  it('reconhece rótulos numerados da CNH sem converter registro ou validade', () => {
+    expect(
+      parseClassifiedIdentificationText(
+        'CARTEIRA NACIONAL DE HABILITAÇÃO\n2. NOME E SOBRENOME\nPESSOA FICTÍCIA\n3. DATA, LOCAL E UF DE NASCIMENTO: 11/02/1989\nREGISTRO CNH: 11144477735\nVALIDADE: 04/09/2031',
+      ),
+    ).toEqual({ kind: 'CNH', fields: { name: 'PESSOA FICTÍCIA', birthDate: '1989-02-11' } });
+  });
+
+  it('valida número de inscrição somente com cabeçalho de CPF', () => {
+    const line = 'NÚMERO DE INSCRIÇÃO: 111.444.777-35';
+    expect(parseClassifiedIdentificationText(line).fields).toEqual({});
+    expect(parseClassifiedIdentificationText(`CARTÃO DO CPF\n${line}`)).toEqual({
+      kind: 'CPF',
+      fields: { cpf: '11144477735' },
+    });
+    expect(
+      parseClassifiedIdentificationText('CARTÃO DO CPF\nNÚMERO DE INSCRIÇÃO: 111.444.777-34')
+        .fields,
+    ).toEqual({});
+  });
+
+  it.each(['COMPROVANTE DE INSCRIÇÃO NO CPF', 'COMPROVANTE DE INSCRIÇÃO CPF'])(
+    'lê os campos do comprovante da Receita (%s)',
+    (heading) => {
+      expect(
+        parseClassifiedIdentificationText(
+          `${heading}\nNúmero 111.444.777-35\nNome: Pessoa Fictícia\nNascimento: 11/02/1989`,
+        ),
+      ).toEqual({
+        kind: 'CPF',
+        fields: { cpf: '11144477735', name: 'Pessoa Fictícia', birthDate: '1989-02-11' },
+      });
+    },
+  );
+
+  it('lê o documento de identidade na CNH sem aproveitar o número de registro da habilitação', () => {
+    expect(
+      parseClassifiedIdentificationText(
+        'CARTEIRA NACIONAL DE HABILITAÇÃO\nREGISTRO CNH: 01234567890\nDOC. IDENTIDADE: 9876543\nSSP/DF',
+      ),
+    ).toEqual({ kind: 'CNH', fields: { rg: '9876543', issuingAuthority: 'SSP/DF' } });
+    expect(
+      parseClassifiedIdentificationText(
+        'CARTEIRA NACIONAL DE HABILITAÇÃO\nDOC. IDENTIDADE:\nREGISTRO CNH: 01234567890',
+      ).fields,
+    ).toEqual({});
+  });
+
+  it('ignora pontuação espúria quando os onze dígitos e os verificadores estão presentes', () => {
+    expect(parseClassifiedIdentificationText('CPF: 111.444./777-35').fields).toEqual({
+      cpf: '11144477735',
+    });
+    expect(parseClassifiedIdentificationText('CPF: 8/091994701').fields).toEqual({});
+    expect(parseClassifiedIdentificationText('CPF: 123.456.7/789-09').fields).toEqual({});
+  });
+
+  it('não substitui o nome civil pelo nome social', () => {
+    expect(
+      parseClassifiedIdentificationText(
+        'CARTEIRA DE IDENTIDADE NACIONAL\nNOME SOCIAL: PESSOA FICTÍCIA',
+      ).fields,
+    ).toEqual({});
+  });
+
+  it.each(['CARTÃO CNPJ', 'CONTRATO DE TESTE', 'PROCURAÇÃO DE TESTE', 'COMPROVANTE DE RESIDÊNCIA'])(
+    'não sugere partes de documento fora do contrato da captura (%s)',
+    (heading) => {
+      expect(
+        parseClassifiedIdentificationText(`${heading}\nNOME: PESSOA FICTÍCIA\nCPF: 111.444.777-35`),
+      ).toEqual({ kind: 'UNSUPPORTED', fields: {} });
+    },
+  );
 });

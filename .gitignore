@@ -11,6 +11,16 @@ integrated-playwright-report*.json
 /screenshots/
 /traces/
 /reports/
+/backups/
+/*.zip
+/*.tar
+/*.tar.gz
+/*.tgz
+*.dump
+*.dmp
+*.sql.gz
+*.bak
+*.heapsnapshot
 /tools/scanner/scanner.env
 docs/auditoria-*/evidencias-*/
 __pycache__/

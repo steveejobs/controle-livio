@@ -1,6 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedActor } from '@livio/shared';
 import { AuthController } from './auth.controller';
+import type { OrganizationDiscoveryRequest } from './discover-organizations.decorator';
+
+describe('AuthController organization discovery', () => {
+  it('returns only options selected by the authentication guard', () => {
+    const controller = new AuthController({} as never);
+    const request = {
+      organizationChoices: [{ id: 'office-a', name: 'Escritório A' }],
+    } as OrganizationDiscoveryRequest;
+    expect(controller.organizations(request)).toEqual({ items: request.organizationChoices });
+    expect(() => controller.organizations({} as OrganizationDiscoveryRequest)).toThrow(
+      'Sessão não verificada',
+    );
+  });
+});
 
 describe('AuthController access history', () => {
   it('records each authenticated session once and updates the last login time', async () => {

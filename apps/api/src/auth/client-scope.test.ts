@@ -10,6 +10,8 @@ import { AuthController } from './auth.controller';
 
 const org = '10000000-0000-4000-8000-000000000001';
 const clientId = '11000000-0000-4000-8000-000000000001';
+const profileId = '12000000-0000-4000-8000-000000000001';
+const sessionId = '13000000-0000-4000-8000-000000000001';
 function membership(keys: string[], binding: string | null = clientId, clientOrg = org) {
   return {
     id: 'member',
@@ -47,13 +49,26 @@ function fixture(rows: ReturnType<typeof membership>[]) {
     {
       get: (key: string) => (key === 'SUPABASE_URL' ? 'http://127.0.0.1:54321' : 'synthetic'),
     } as never,
-    { organizationMember: { findMany } } as never,
+    {
+      $queryRaw: async (query: unknown) => {
+        if (Array.isArray(query)) return [{ membership_id: 'member' }];
+        const candidates = (await findMany(query)) as ReturnType<typeof membership>[];
+        return candidates.map(({ client, ...row }) => ({
+          ...row,
+          clientOrganizationId: client?.organizationId ?? null,
+          clientDeletedAt: client?.deletedAt ?? null,
+        }));
+      },
+    } as never,
   );
   return { request, context, findMany, guard };
 }
 
 beforeEach(() => {
-  auth.getClaims.mockResolvedValue({ data: { claims: { sub: 'profile' } }, error: null });
+  auth.getClaims.mockResolvedValue({
+    data: { claims: { sub: profileId, session_id: sessionId } },
+    error: null,
+  });
 });
 describe('DEF018 client scope admission', () => {
   it('reports the effective scope to the UI instead of a personal staff binding', async () => {
@@ -132,15 +147,11 @@ describe('DEF018 client scope admission', () => {
   it('queries active organization and operational user on every completed lookup', async () => {
     const f = fixture([]);
     await expect(f.guard.canActivate(f.context)).rejects.toMatchObject({ status: 401 });
-    expect(f.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          status: 'ACTIVE',
-          organization: { status: 'ACTIVE' },
-          user: { status: 'ACTIVE', deletedAt: null },
-        }),
-      }),
-    );
+    const query = f.findMany.mock.calls[0]?.[0];
+    expect(query.values).toEqual([profileId, 'member']);
+    expect(query.sql).toContain("member.status = 'ACTIVE'");
+    expect(query.sql).toContain("org.status = 'ACTIVE'");
+    expect(query.sql).toContain("app_user.status = 'ACTIVE' AND app_user.deleted_at IS NULL");
   });
 });
 
@@ -151,11 +162,11 @@ describe('DEF018 administrator provisioning', () => {
     ['empty roles', membership([], null)],
   ])('does not reactivate an inconsistent membership: %s', async (_label, row) => {
     const transaction = {
+      $queryRaw: vi.fn().mockResolvedValue([{ status: 'SUSPENDED' }]),
       organizationMember: { findUnique: vi.fn().mockResolvedValue(row) },
       user: { update: vi.fn() },
     };
     const prisma = {
-      user: { findFirst: vi.fn().mockResolvedValue({ id: 'user' }) },
       $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(transaction)),
     };
     const service = new AdminService(prisma as never, {} as never, { record: vi.fn() } as never);
@@ -168,11 +179,11 @@ describe('DEF018 administrator provisioning', () => {
     'allows consistent reactivation %j',
     async (...keys) => {
       const transaction = {
+        $queryRaw: vi.fn().mockResolvedValue([{ status: 'SUSPENDED' }]),
         organizationMember: { findUnique: vi.fn().mockResolvedValue(membership(keys)) },
         user: { update: vi.fn().mockResolvedValue({ id: 'user', status: 'ACTIVE' }) },
       };
       const prisma = {
-        user: { findFirst: vi.fn().mockResolvedValue({ id: 'user' }) },
         $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(transaction)),
       };
       const audit = { record: vi.fn() };

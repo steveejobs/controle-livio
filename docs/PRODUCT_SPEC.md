@@ -26,6 +26,10 @@ voltar à anterior, sem procurar abas. Depois de gerar ou anexar os três docume
 oferece a ficha completa. O saldo financeiro por moeda, contratos e arquivos permanecem reunidos na
 ficha. A cobrança pode ser vinculada ao contrato para preencher valores e vencimentos do modelo.
 
+A equipe com permissão de editar clientes pode pesquisar os cadastros arquivados e reativá-los na
+lista. A reativação preserva a ficha e os vínculos. O usuário do portal vinculado entra de novo
+após a reativação do cadastro.
+
 ### Documentos do cliente
 
 Contrato de honorários, procuração e declaração de hipossuficiência são gerados em DOCX na própria
@@ -34,9 +38,10 @@ vinculada; para pessoa jurídica, a qualificação usa nome e CPF do representan
 Qualificação civil adicional de pessoa física é armazenada em `clients.custom_fields.legalIdentity`.
 Dados profissionais do escritório são configurados uma vez por um administrador em `organizations.settings.legalDocuments`.
 
-Os modelos mantêm o logotipo e as fontes dos documentos de referência. Cada emissão é um rascunho
-interno e a emissão seguinte cria uma nova versão imutável; alterações posteriores no cadastro não
-reescrevem silenciosamente arquivos já emitidos.
+Os modelos preservam as fontes dos documentos de referência, usam marca neutra Lívio no cabeçalho
+e obtêm a identificação profissional das configurações da organização emissora. Cada emissão é um
+rascunho interno em DOCX e PDF. Novas versões são imutáveis e alterações posteriores no cadastro
+preservam os arquivos já emitidos.
 
 ### Comercial
 
@@ -57,6 +62,14 @@ Uma cobrança também pode registrar um objetivo sem valor financeiro, como agua
 O contrato permite marcar todos os serviços abrangidos, organizados entre jurídico criminal e demais serviços jurídicos. A lista já inclui atividades criminais comuns, como acompanhamento em delegacia, audiência de custódia e habeas corpus. A equipe pode salvar novos serviços no catálogo da própria organização para reutilização. O primeiro serviço marcado é a classificação principal usada nos relatórios existentes.
 
 O contrato também pode incluir uma ou mais audiências. Essa opção fica desmarcada para serviços que não envolvem audiência, como acompanhamento em delegacia. Ao ativá-la, a pessoa informa data, horário e local opcional, escolhe avisos de 1 hora, 30 minutos e 10 minutos e pode incluir outros intervalos. O evento entra como agendado na Agenda e os avisos pendentes são recalculados se o horário mudar ou removidos se for cancelado. O responsável pelo cadastro recebe a notificação interna e, se tiver push habilitado, o aviso no dispositivo.
+
+### Agenda recorrente
+
+A Agenda permite repetir compromissos, prazos e audiências diariamente, semanalmente ou
+mensalmente. Uma série tem intervalo, fuso e término opcional por data ou número de ocorrências.
+A equipe pode pausar, retomar, cancelar ou editar uma ocorrência ou as futuras. O calendário
+mantém a hora local e pula dias ou horários que não existem. Avisos de audiência seguem as
+ocorrências e são reconciliados quando a série muda.
 
 ## Princípios para formulários
 

@@ -56,6 +56,11 @@ export class ScheduledDispatchService {
     const expected = createHmac('sha256', secret).update(`${timestamp}:${purpose}`).digest();
     if (!timingSafeEqual(expected, Buffer.from(signature, 'hex')))
       throw new UnauthorizedException('Assinatura da rotina inválida');
+    if (
+      job === 'storage_recovery' &&
+      !this.config.get('STORAGE_RECOVERY_DISPATCH_ENABLED', { infer: true })
+    )
+      return { mode: 'DISABLED', results: [] };
     const scheduledAt = new Date(Number(timestamp) * 1000);
     const claimed = await this.prisma.$queryRaw<Array<{ job_name: string }>>`
       INSERT INTO scheduled_job_state (job_name, last_scheduled_at)

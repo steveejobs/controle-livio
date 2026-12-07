@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   Patch,
   ParseUUIDPipe,
@@ -103,6 +104,22 @@ export class DocumentsController {
     @Param('category', new ZodValidationPipe(documentTemplateCategorySchema)) category: string,
   ) {
     return this.settings.resetTemplate(actor, category as DocumentTemplateUpdateInput['category']);
+  }
+
+  @Post('identification-scan')
+  @HttpCode(204)
+  @ApiConsumes('multipart/form-data')
+  @UseGuards(DocumentUploadBodyLimitGuard)
+  @UseInterceptors(
+    DocumentUploadAdmissionInterceptor,
+    FileInterceptor('file', { limits: DOCUMENT_UPLOAD_BUFFER_LIMITS }),
+  )
+  @RequirePermission('clients:create')
+  scanIdentification(
+    @CurrentActor() actor: AuthenticatedActor,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.documents.scanIdentification(actor, file);
   }
 
   @Post()

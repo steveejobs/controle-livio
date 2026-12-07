@@ -21,6 +21,11 @@ type Overview = {
   workerEnabled: boolean;
   deletionEnabled: boolean;
   nextCursor?: string | null;
+  operations?: {
+    storageReady: boolean;
+    scannerConfigured: boolean;
+    jobs: { jobName: string; lastCompletedAt: string | null; lastFailedAt: string | null }[];
+  };
 };
 
 export function StorageRecoveryPanel({ canManage }: { canManage: boolean }) {
@@ -29,6 +34,7 @@ export function StorageRecoveryPanel({ canManage }: { canManage: boolean }) {
   const result = useApiData<Overview>(
     '/storage-recovery' + (cursor ? '?afterId=' + encodeURIComponent(cursor) : ''),
   );
+  const operations = result.data?.operations;
   const [selected, setSelected] = useState<Incident>();
   const [busy, setBusy] = useState(false),
     [feedback, setFeedback] = useState<string>();
@@ -80,10 +86,35 @@ export function StorageRecoveryPanel({ canManage }: { canManage: boolean }) {
             Pendentes: {result.data.pending} · Vencidos: {result.data.overdue} · Alertas sem
             destinatário: {result.data.undelivered}
           </p>
+          {result.data.overdue > 0 && (
+            <p role="status">Há operações vencidas aguardando recuperação.</p>
+          )}
           <p>
             Processamento automático: {result.data.workerEnabled ? 'habilitado' : 'desabilitado'}.
             Remoção por rotina: {result.data.deletionEnabled ? 'habilitada' : 'desabilitada'}.
           </p>
+          {operations && (
+            <>
+              <p>
+                Storage privado {operations.storageReady ? 'acessível' : 'indisponível'}. Varredura{' '}
+                {operations.scannerConfigured ? 'configurada' : 'indisponível'}.
+              </p>
+              {operations.jobs.map((job) => (
+                <p key={job.jobName}>
+                  {job.jobName === 'notifications' ? 'Notificações' : 'Recuperação'} · Último
+                  sucesso{' '}
+                  {job.lastCompletedAt
+                    ? new Date(job.lastCompletedAt).toLocaleString('pt-BR')
+                    : 'sem registro'}{' '}
+                  · Última falha{' '}
+                  {job.lastFailedAt
+                    ? new Date(job.lastFailedAt).toLocaleString('pt-BR')
+                    : 'sem registro'}
+                </p>
+              ))}
+              {!operations.jobs.length && <p>Rotinas sem execução registrada.</p>}
+            </>
+          )}
           <p>
             Até {result.data.pageLimit} incidentes abertos por página, começando pelos mais antigos.
           </p>

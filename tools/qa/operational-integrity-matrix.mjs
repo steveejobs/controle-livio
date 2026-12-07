@@ -22,7 +22,7 @@ export async function runOperationalMatrix({
     await post(owner, '/clients', { type: 'PERSON', displayName: 'Operational synthetic client' }),
     201,
   );
-  const portal = await actor(org, 'client', client.id);
+  let portal = await actor(org, 'client', client.id);
 
   await check('OPS-TASK-LIFECYCLE-PERSISTENCE', async () => {
     const task = expectStatus(
@@ -215,7 +215,39 @@ export async function runOperationalMatrix({
       await patch(owner, '/admin/users/' + member.userId + '/status', { status: 'ACTIVE' }),
       200,
     );
-    expectStatus(await request(member, '/auth/me'), 200);
+    expectStatus(await request(member, '/auth/me'), 401);
+    expectStatus(await request({ ...member, token: await member.signIn() }, '/auth/me'), 200);
+  });
+
+  await check('OPS-CLIENT-REACTIVATION-AND-PORTAL-SESSIONS', async () => {
+    const resource = '/clients/' + client.id;
+    const reactivate = resource + '/reactivate';
+    const archivedClients = '/clients?state=archived';
+    expectStatus(await request(portal, '/auth/me'), 200);
+    expectStatus(await patch(foreign, reactivate, {}), 404);
+    const contact = expectStatus(
+      await post(owner, resource + '/contacts', { name: 'Contato sintético preservado' }),
+      201,
+    );
+    expectStatus(await request(owner, resource, { method: 'DELETE' }), 204);
+    expectStatus(await request(portal, '/auth/me'), 401);
+    expectStatus(await request(owner, resource), 404);
+    const duringArchive = { ...portal, token: await portal.signIn() };
+    expectStatus(await request(duringArchive, '/auth/me'), 401);
+    assert(
+      expectStatus(await request(owner, archivedClients), 200).items.some(
+        ({ id }) => id === client.id,
+      ),
+    );
+    expectStatus(await patch(owner, reactivate, {}), 204);
+    expectStatus(await patch(owner, reactivate, {}), 204);
+    expectStatus(await request(portal, '/auth/me'), 401);
+    expectStatus(await request(duringArchive, '/auth/me'), 401);
+    portal = { ...portal, token: await portal.signIn() };
+    expectStatus(await request(portal, '/auth/me'), 200);
+    const reopened = expectStatus(await request(owner, resource), 200);
+    assert.equal(reopened.id, client.id);
+    assert(reopened.contacts.some(({ id }) => id === contact.id));
   });
 
   await check('OPS-NOTIFICATION-READ-AND-ISOLATION', async () => {

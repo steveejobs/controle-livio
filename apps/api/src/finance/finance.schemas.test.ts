@@ -8,7 +8,38 @@ import {
   expenseRejectionSchema,
   updateExpenseSchema,
   paymentChangeSchema,
+  paymentListQuerySchema,
+  renegotiationSchema,
 } from './finance.schemas';
+
+describe('consulta de pagamentos', () => {
+  it('valida estado e período de datas inclusive', () => {
+    const query = { status: 'CONFIRMED', from: '2026-10-20', to: '2026-10-20' };
+    expect(paymentListQuerySchema.parse(query)).toMatchObject(query);
+    expect(paymentListQuerySchema.safeParse({ ...query, to: '2026-10-19' }).success).toBe(false);
+    expect(paymentListQuerySchema.safeParse({ ...query, status: 'UNKNOWN' }).success).toBe(false);
+    expect(paymentListQuerySchema.safeParse({ ...query, from: '2026-02-30' }).success).toBe(false);
+  });
+});
+
+describe('renegociação', () => {
+  it('valida o último vencimento antes de persistir a cobrança renegociada', () => {
+    const input = {
+      reference: 'REN-1',
+      description: 'Renegociação de teste',
+      reason: 'Reagendamento de parcelas',
+      issueDate: '2026-12-02',
+      installments: [{ sequence: 1, amount: '103.19', dueDate: '2026-12-01' }],
+    };
+    expect(renegotiationSchema.safeParse(input).success).toBe(false);
+    expect(
+      renegotiationSchema.safeParse({
+        ...input,
+        installments: [{ ...input.installments[0], dueDate: input.issueDate }],
+      }).success,
+    ).toBe(true);
+  });
+});
 
 const paymentChange = {
   reference: 'PIX-001',

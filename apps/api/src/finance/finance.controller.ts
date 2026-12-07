@@ -47,6 +47,8 @@ import {
   type RenegotiationInput,
   type ReversalInput,
   financeListQuerySchema,
+  paymentListQuerySchema,
+  type PaymentListQuery,
   updateExpenseSchema,
   type FinanceListQuery,
 } from './finance.schemas';
@@ -303,7 +305,7 @@ export class FinanceController {
   @RequirePermission('payments:view')
   payments(
     @CurrentActor() actor: AuthenticatedActor,
-    @Query(new ZodValidationPipe(financeListQuerySchema)) query: FinanceListQuery,
+    @Query(new ZodValidationPipe(paymentListQuerySchema)) query: PaymentListQuery,
   ) {
     return this.finance.listPayments(actor, query);
   }

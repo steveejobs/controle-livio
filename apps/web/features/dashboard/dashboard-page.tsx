@@ -1,3 +1,4 @@
+import { PRODUCT_TITLE } from '../../lib/product-brand';
 import { ModulesOverview } from './modules-overview';
 import { PipelinesOverview } from './pipelines-overview';
 import { SecurityOverview } from './security-overview';
@@ -24,7 +25,7 @@ export function DashboardPage() {
         </div>
         <PipelinesOverview />
         <footer className="page-footer" data-reveal>
-          <span>Controle Financeiro Lívio</span>
+          <span>{PRODUCT_TITLE}</span>
           <span>Precisão financeira com Decimal · PostgreSQL · auditoria imutável</span>
         </footer>
       </section>

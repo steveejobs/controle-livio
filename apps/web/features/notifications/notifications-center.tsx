@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/api';
+import { Notice } from '../shared/crm-ui';
 import { formatDate } from '../shared/format';
 import { useApiData } from '../shared/use-api-data';
 import { PushNotificationSettings } from './push-notification-settings';
@@ -119,51 +120,52 @@ export function NotificationsCenter({
           </button>
         )}
       </header>
-      {error && (
-        <div role="alert" className="notice notice-error">
-          {error.message}
-        </div>
-      )}
+      <Notice error={error} onRetry={reload} />
       {reconcileError && (
         <div role="alert" className="notice notice-error">
           {reconcileError}
         </div>
       )}
       {canUpdate && <PushNotificationSettings />}
-      <div className="notification-summary" data-reveal>
-        <strong>{data?.unread ?? 0}</strong>
-        <span>alertas não lidos</span>
-      </div>
-      <div className="notification-list">
-        {data?.items.map((item, index) => (
-          <button
-            data-reveal
-            data-reveal-order={String(Math.min(index + 1, 4))}
-            className={
-              item.status === 'READ'
-                ? 'surface notification-card is-read'
-                : 'surface notification-card'
-            }
-            key={item.id}
-            onClick={() => void read(item)}
-          >
-            <span
-              className={item.metadata?.kind === 'OVERDUE' ? 'alert-dot overdue' : 'alert-dot'}
-              aria-hidden="true"
-            />
-            <span>
-              <strong>{item.title}</strong>
-              <small>{item.body}</small>
-              <time>{formatDate(item.createdAt)}</time>
-            </span>
-          </button>
-        ))}
-      </div>
-      {data && !data.items.length && (
-        <div className="empty">
-          <strong>Nenhum alerta pendente</strong>
-          <span>Novos avisos de vencimentos, tarefas e audiências aparecerão aqui.</span>
-        </div>
+      {!data && !error && <p role="status">Carregando notificações…</p>}
+      {data && !error && (
+        <>
+          <div className="notification-summary" data-reveal>
+            <strong>{data.unread}</strong>
+            <span>alertas não lidos</span>
+          </div>
+          <div className="notification-list">
+            {data.items.map((item, index) => (
+              <button
+                data-reveal
+                data-reveal-order={String(Math.min(index + 1, 4))}
+                className={
+                  item.status === 'READ'
+                    ? 'surface notification-card is-read'
+                    : 'surface notification-card'
+                }
+                key={item.id}
+                onClick={() => void read(item)}
+              >
+                <span
+                  className={item.metadata?.kind === 'OVERDUE' ? 'alert-dot overdue' : 'alert-dot'}
+                  aria-hidden="true"
+                />
+                <span>
+                  <strong>{item.title}</strong>
+                  <small>{item.body}</small>
+                  <time>{formatDate(item.createdAt)}</time>
+                </span>
+              </button>
+            ))}
+          </div>
+          {!data.items.length && (
+            <div className="empty">
+              <strong>Nenhum alerta pendente</strong>
+              <span>Novos avisos de vencimentos, tarefas e audiências aparecerão aqui.</span>
+            </div>
+          )}
+        </>
       )}
     </section>
   );

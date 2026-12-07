@@ -17,10 +17,12 @@ import { RequirePermission } from '../auth/require-permission.decorator';
 import { paginationSchema, type PaginationInput } from '../common/schemas';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import {
+  convertMatterSchema,
   createMatterSchema,
   createMatterPartySchema,
   moveMatterSchema,
   updateMatterSchema,
+  type ConvertMatterInput,
   type CreateMatterInput,
   type CreateMatterPartyInput,
   type MoveMatterInput,
@@ -87,6 +89,17 @@ export class MattersController {
     @Body(new ZodValidationPipe(moveMatterSchema)) input: MoveMatterInput,
   ) {
     return this.matters.move(actor, id, input);
+  }
+
+  @Post(':id/conversion')
+  @HttpCode(200)
+  @RequirePermission('matters:update')
+  convert(
+    @CurrentActor() actor: AuthenticatedActor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(convertMatterSchema)) input: ConvertMatterInput,
+  ) {
+    return this.matters.convert(actor, id, input);
   }
 
   @Post(':id/parties')

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { formatMoney } from '../shared/format';
 import type { ClientOverview } from './client.types';
 
@@ -16,12 +16,16 @@ export function normalizeWhatsAppPhone(value: string): string | null {
 export function WhatsAppCollection({
   client,
   contacts,
-  outstanding,
+  outstanding = [],
+  purpose = 'billing',
 }: {
   client: ClientOverview['client'];
   contacts: ClientOverview['contacts'];
-  outstanding: ClientOverview['financial']['outstanding'];
+  outstanding?: ClientOverview['financial']['outstanding'];
+  purpose?: 'billing' | 'registration';
 }) {
+  const heading = useId();
+  const registration = purpose === 'registration';
   const phones = [
     ...(client.phone ? [{ key: 'client', label: client.displayName, phone: client.phone }] : []),
     ...contacts
@@ -37,6 +41,12 @@ export function WhatsAppCollection({
   const [message, setMessage] = useState('');
 
   useEffect(() => {
+    if (registration) {
+      setMessage(
+        'Olá! Você pode confirmar se seu telefone e e-mail para contato com o escritório continuam atualizados?',
+      );
+      return;
+    }
     if (!balance) {
       setMessage('');
       return;
@@ -45,17 +55,19 @@ export function WhatsAppCollection({
     setMessage(
       `Olá, ${firstName}. Tudo bem? Consta em aberto o valor de ${formatMoney(balance.amount, balance.currency)} em sua conta conosco. Poderia nos informar uma previsão de pagamento? Se já realizou o pagamento, por favor desconsidere esta mensagem e nos envie o comprovante. Obrigado.`,
     );
-  }, [balance?.amount, balance?.currency, client.displayName, selectedPhone?.label]);
+  }, [balance?.amount, balance?.currency, client.displayName, selectedPhone?.label, registration]);
 
-  if (!balances.length) return null;
+  if (!registration && !balances.length) return null;
   const url =
     recipient && message.trim()
       ? `https://wa.me/${recipient}?text=${encodeURIComponent(message.trim())}`
       : null;
 
   return (
-    <section className="whatsapp-collection" aria-labelledby="whatsapp-collection-title">
-      <h3 id="whatsapp-collection-title">Cobrar pelo WhatsApp</h3>
+    <section className="whatsapp-collection" aria-labelledby={heading}>
+      <h3 id={heading}>
+        {registration ? 'Solicitar dados cadastrais pelo WhatsApp' : 'Cobrar pelo WhatsApp'}
+      </h3>
       <p className="section-note">
         Confira o destinatário e a mensagem. O WhatsApp conectado neste aparelho abrirá a conversa
         para você enviar.

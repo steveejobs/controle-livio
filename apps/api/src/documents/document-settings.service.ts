@@ -80,14 +80,6 @@ export class DocumentSettingsService {
     });
   }
 
-  async forGeneration(organizationId: string) {
-    const organization = await this.prisma.organization.findUniqueOrThrow({
-      where: { id: organizationId },
-      select: { settings: true },
-    });
-    return storedOfficeSettings(settingsObject(organization.settings).legalDocuments);
-  }
-
   async getTemplates(actor: AuthenticatedActor) {
     this.assertAdministrator(actor);
     const organization = await this.prisma.organization.findUniqueOrThrow({
@@ -156,16 +148,18 @@ export class DocumentSettingsService {
     return this.getTemplates(actor);
   }
 
-  async templateForGeneration(organizationId: string, category: DocumentTemplateCategory) {
+  async forGeneration(organizationId: string, category: DocumentTemplateCategory) {
     const organization = await this.prisma.organization.findUniqueOrThrow({
       where: { id: organizationId },
       select: { settings: true },
     });
-    const legalSettings = settingsObject(settingsObject(organization.settings).legalDocuments);
-    return (
-      this.storedTemplate(category, settingsObject(legalSettings.templates)[category]) ??
-      DEFAULT_DOCUMENT_TEMPLATES[category]
-    );
+    const legalDocuments = settingsObject(organization.settings).legalDocuments;
+    const templates = settingsObject(settingsObject(legalDocuments).templates);
+    return {
+      office: category === 'HIPOSSUFICIENCIA' ? undefined : storedOfficeSettings(legalDocuments),
+      template:
+        this.storedTemplate(category, templates[category]) ?? DEFAULT_DOCUMENT_TEMPLATES[category],
+    };
   }
 
   private async saveTemplate(

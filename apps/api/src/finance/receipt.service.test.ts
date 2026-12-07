@@ -46,7 +46,6 @@ describe('serviço de comprovantes', () => {
   };
   const scanner = { assertClean: vi.fn() };
   const extraction = { extract: vi.fn() };
-  const storage = { remove: vi.fn() };
   const audit = { record: vi.fn() };
   const service = new ReceiptService(
     prisma as never,
@@ -54,7 +53,6 @@ describe('serviço de comprovantes', () => {
     documents as never,
     scanner as never,
     extraction as never,
-    storage as never,
     audit as never,
   );
 

@@ -83,10 +83,16 @@ for (const viewport of [
     await expect(page.getByRole('heading', { name: 'Minha área' })).toBeVisible();
     await expect(page.getByText('Atualização publicada.')).toBeVisible();
     await expect(page.getByRole('button', { name: /Comprovante QA/ })).toBeVisible();
+    if (viewport.width === 360) {
+      await page.getByRole('button', { name: 'Abrir navegação' }).click();
+    }
     await expect(
       page.getByRole('navigation', { name: 'Navegacao principal' }).getByRole('button'),
     ).toHaveCount(2);
     await expect(page.getByRole('button', { name: 'Usuários e permissões' })).toHaveCount(0);
+    if (viewport.width === 360) {
+      await page.keyboard.press('Escape');
+    }
     await page.getByLabel('Responder ao escritório').fill('Mensagem de resposta QA');
     await page.getByRole('button', { name: 'Enviar mensagem' }).click();
     await expect(page.getByText('Mensagem enviada à equipe.')).toBeVisible();

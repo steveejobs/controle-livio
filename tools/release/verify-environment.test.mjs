@@ -32,6 +32,62 @@ test('missing scanner stops the deployment build instead of publishing a startup
   assert(result.issues.some((issue) => issue.path[0] === 'CLAMAV_HOST'));
 });
 
+test('private preview can start without a scanner when file operations are blocked', () => {
+  const { CLAMAV_GATEWAY_URL, CLAMAV_GATEWAY_TOKEN, ...withoutScanner } = config;
+  const staged = {
+    ...withoutScanner,
+    VERCEL_ENV: 'preview',
+    DOCUMENT_SCANNING_UNAVAILABLE: 'true',
+  };
+  assert.deepEqual(verifyProductionEnvironment(staged), { result: 'PASS', issues: [] });
+  assert.equal(
+    verifyProductionEnvironment({
+      ...staged,
+      VERCEL_ENV: 'production',
+      SUPABASE_ENVIRONMENT: 'production',
+    }).result,
+    'FAIL',
+  );
+  assert.equal(
+    verifyProductionEnvironment({ ...staged, CLAMAV_GATEWAY_URL, CLAMAV_GATEWAY_TOKEN }).result,
+    'FAIL',
+  );
+});
+
+test('Vercel preview never accepts production or mismatched staging endpoints', () => {
+  const preview = { ...config, VERCEL_ENV: 'preview' };
+  const productionRef = 'ioebcdpyrszokdyaoaqv';
+  const production = {
+    ...preview,
+    SUPABASE_PROJECT_REF: productionRef,
+    CONFIRM_SUPABASE_PROJECT_REF: productionRef,
+    SUPABASE_URL: 'https://' + productionRef + '.supabase.co',
+    DATABASE_URL: config.DATABASE_URL.replace(config.SUPABASE_PROJECT_REF, productionRef),
+  };
+  assert.equal(
+    verifyProductionEnvironment({ ...preview, SUPABASE_ENVIRONMENT: 'production' }).result,
+    'FAIL',
+  );
+  assert.equal(verifyProductionEnvironment(production).result, 'FAIL');
+  assert.equal(
+    verifyProductionEnvironment({
+      ...preview,
+      DATABASE_URL: config.DATABASE_URL.replace(
+        'postgres.syntheticproject123:private-value',
+        'postgres.otherproject:syntheticproject123',
+      ),
+    }).result,
+    'FAIL',
+  );
+  assert.equal(
+    verifyProductionEnvironment({
+      ...preview,
+      SUPABASE_URL: 'https://syntheticproject123.supabase.co.example.test',
+    }).result,
+    'FAIL',
+  );
+});
+
 test('local test bypass is never a valid production deployment', () => {
   const result = verifyProductionEnvironment({
     ...config,

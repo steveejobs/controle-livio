@@ -156,14 +156,18 @@ export async function runIdentityIntegrity(env = process.env) {
     const auth = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const login = await auth.auth.signInWithPassword({ email, password });
-    assert.equal(login.error, null);
+    async function signIn() {
+      const login = await auth.auth.signInWithPassword({ email, password });
+      assert.equal(login.error, null);
+      return login.data.session.access_token;
+    }
     return {
       org,
       userId: user.id,
       memberId: member.id,
       profileId,
-      token: login.data.session.access_token,
+      token: await signIn(),
+      signIn,
     };
   }
   try {

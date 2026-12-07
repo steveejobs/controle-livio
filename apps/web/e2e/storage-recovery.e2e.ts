@@ -44,6 +44,17 @@ for (const width of [360, 1440])
       else if (path === '/v1/storage-recovery' && method === 'GET')
         body = {
           incidents: [incident],
+          operations: {
+            storageReady: true,
+            scannerConfigured: false,
+            jobs: [
+              {
+                jobName: 'storage_recovery',
+                lastCompletedAt: '2026-12-01T12:00:00.000Z',
+                lastFailedAt: null,
+              },
+            ],
+          },
           pending: 1,
           overdue: 1,
           undelivered: 1,
@@ -77,6 +88,9 @@ for (const width of [360, 1440])
       .getByRole('button', { name: 'Usuários e permissões' })
       .click();
     const panel = page.getByRole('region', { name: 'Recuperação de arquivos' });
+    await expect(panel.getByText(/Storage privado acessível/)).toBeVisible();
+    await expect(panel.getByText(/Varredura indisponível/)).toBeVisible();
+    await expect(panel.getByText(/Recuperação · Último sucesso/)).toBeVisible();
     await expect(panel.getByText('Alerta sem destinatário ativo.', { exact: true })).toBeVisible();
     await panel.getByRole('button', { name: 'Próxima página de incidentes', exact: true }).click();
     await expect(
@@ -93,7 +107,9 @@ for (const width of [360, 1440])
       .getByLabel('Motivo', { exact: true })
       .fill('Conservar fixture sintética e solicitar restauração verificada');
     await panel.getByRole('button', { name: 'Registrar decisão', exact: true }).click();
-    await expect(panel.getByRole('status')).toContainText('incidente continua aberto');
+    await expect(
+      panel.getByRole('status').filter({ hasText: 'incidente continua aberto' }),
+    ).toBeVisible();
     expect(decisions[0]).toEqual({
       action: 'RETAIN',
       reason: 'Conservar fixture sintética e solicitar restauração verificada',
@@ -108,7 +124,7 @@ for (const width of [360, 1440])
       .getByLabel('Motivo', { exact: true })
       .fill('Nova avaliação autorizada da fixture sintética');
     await panel.getByRole('button', { name: 'Registrar decisão', exact: true }).click();
-    await expect(panel.getByRole('status')).toContainText('outra sessão');
+    await expect(panel.getByRole('status').filter({ hasText: 'outra sessão' })).toBeVisible();
     expect(decisions[1]?.action).toBe('RETRY');
     const overflow = await page.evaluate(() =>
       Array.from(document.querySelectorAll('*'))

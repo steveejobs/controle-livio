@@ -4,8 +4,11 @@ import Image from 'next/image';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type Tesseract from 'tesseract.js';
 import { MAX_DOCUMENT_UPLOAD_SIZE_MB } from '@livio/shared';
+import { api, ApiError } from '../../lib/api';
 import { getDocumentUploadSizeError } from '../shared/document-upload-limit';
-import { parseIdentificationText, type IdentificationData } from './identification-reader';
+import type { IdentificationData } from './identification-reader';
+import { orientIdentificationImage } from './identification-reader-image';
+import { readIdentificationWithFallback } from './identification-reader-ocr';
 
 export function IdentificationCapture({
   onImageSelected,
@@ -67,11 +70,17 @@ export function IdentificationCapture({
     const currentGeneration = ++generation.current;
     setBusy(true);
     setApplied(false);
+    setFields(undefined);
     setFeedback(undefined);
-    setProgress('Preparando leitura…');
+    setProgress('Verificando a segurança da imagem…');
     let worker: Tesseract.Worker | undefined;
     try {
-      const { createWorker } = await import('tesseract.js');
+      const form = new FormData();
+      form.append('file', file);
+      await api<void>('/documents/identification-scan', { method: 'POST', body: form });
+      if (generation.current !== currentGeneration) return;
+      setProgress('Preparando leitura…');
+      const { createWorker, PSM } = await import('tesseract.js');
       worker = await createWorker('por', 1, {
         workerPath: '/ocr/worker.min.js',
         langPath: '/ocr',
@@ -91,26 +100,46 @@ export function IdentificationCapture({
         return;
       }
       reader.current = worker;
-      const result = await worker.recognize(file);
-      if (generation.current !== currentGeneration) return;
-      const extracted = parseIdentificationText(result.data.text);
-      if (!Object.keys(extracted).length) {
+      const activeWorker = worker;
+      const result = await readIdentificationWithFallback<File | HTMLCanvasElement>(
+        file,
+        async (image, mode) => {
+          await activeWorker.setParameters({
+            tessedit_pageseg_mode: mode === 'automatic' ? PSM.AUTO : PSM.SINGLE_BLOCK,
+          });
+          return (await activeWorker.recognize(image)).data;
+        },
+        (mode) => orientIdentificationImage(file, mode),
+        () => generation.current === currentGeneration,
+      );
+      if (!result || generation.current !== currentGeneration) return;
+      if (result.kind === 'UNSUPPORTED') {
+        setFeedback('A leitura automática é destinada a documentos de identificação pessoal.');
+      } else if (!Object.keys(result.fields).length) {
         setFeedback(
-          'Não encontrei nome, CPF ou RG legíveis. Tente outra foto, mais nítida e bem iluminada.',
+          result.conflicts.length
+            ? 'Encontrei valores divergentes. Confira o documento e preencha os dados manualmente.'
+            : 'Não encontrei nome, CPF ou RG legíveis. Tente outra foto, mais nítida e bem iluminada.',
         );
-        setFields(undefined);
       } else {
-        setFields(extracted);
+        setFields(result.fields);
         setFeedback(
           'Confira os dados encontrados e corrija o que precisar antes de usar.' +
-            (/\bCPF\b/i.test(result.data.text) && !extracted.cpf
-              ? ' O CPF não foi validado; confira o documento e preencha manualmente se necessário.'
+            (result.conflicts.length
+              ? ' Campos divergentes entre leituras precisam de preenchimento manual.'
+              : '') +
+            (/\bCPF\b/i.test(result.text) && !result.fields.cpf
+              ? ' O CPF não foi validado. Confira o documento e preencha manualmente se necessário.'
               : ''),
         );
       }
-    } catch {
+    } catch (error) {
       if (generation.current === currentGeneration)
-        setFeedback('Não foi possível ler a imagem. Confira a conexão e tente novamente.');
+        setFeedback(
+          error instanceof ApiError
+            ? error.message
+            : 'Não foi possível ler a imagem. Confira a conexão e tente novamente.',
+        );
     } finally {
       await worker?.terminate().catch(() => undefined);
       if (reader.current === worker) reader.current = undefined;
@@ -129,8 +158,9 @@ export function IdentificationCapture({
     <fieldset className="form-wide identification-capture">
       <legend>Documento de identificação</legend>
       <p className="section-note">
-        Escolha uma imagem ou tire a foto. A leitura acontece neste navegador; confira os dados
-        antes de usar. A imagem será anexada à ficha quando o cadastro for concluído.
+        Escolha uma imagem ou tire a foto. Após a verificação de segurança, a leitura acontece neste
+        navegador. Confira os dados antes de usar. A imagem será anexada à ficha quando o cadastro
+        for concluído.
       </p>
       <div className="identification-capture-actions">
         <label className="secondary compact-action identification-file-control">

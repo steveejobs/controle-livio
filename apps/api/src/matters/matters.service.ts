@@ -13,6 +13,7 @@ import { normalizeAndValidateTaxId } from '../common/tax-id';
 import { pageResult, pageWindow, type PaginationInput } from '../common/schemas';
 import { PrismaService } from '../prisma/prisma.service';
 import type {
+  ConvertMatterInput,
   CreateMatterInput,
   CreateMatterPartyInput,
   MoveMatterInput,
@@ -32,7 +33,7 @@ export class MattersService {
     const where = {
       organizationId: actor.organizationId,
       deletedAt: null,
-      ...(actor.clientId ? { clientId: actor.clientId } : {}),
+      ...(actor.clientId ? { clientId: actor.clientId, confidential: false } : {}),
       ...(search
         ? {
             OR: [
@@ -133,7 +134,7 @@ export class MattersService {
         id,
         organizationId: actor.organizationId,
         deletedAt: null,
-        ...(actor.clientId ? { clientId: actor.clientId } : {}),
+        ...(actor.clientId ? { clientId: actor.clientId, confidential: false } : {}),
       },
       include: {
         client: true,
@@ -153,7 +154,7 @@ export class MattersService {
         id,
         organizationId: actor.organizationId,
         deletedAt: null,
-        ...(actor.clientId ? { clientId: actor.clientId } : {}),
+        ...(actor.clientId ? { clientId: actor.clientId, confidential: false } : {}),
       },
       select: {
         id: true,
@@ -385,32 +386,55 @@ export class MattersService {
   }
 
   async update(actor: AuthenticatedActor, id: string, input: UpdateMatterInput) {
-    const before = await this.get(actor, id);
-    await this.assertReferences(actor.organizationId, input);
-    const { courtNumber, labels, ...data } = input;
-    return this.prisma.$transaction(async (transaction) => {
-      const matter = await transaction.matter.update({
-        where: { id },
-        data: {
-          ...data,
-          ...(courtNumber !== undefined
-            ? { courtNumberNormalized: courtNumber ? normalizeCourtNumber(courtNumber) : null }
-            : {}),
-          ...(labels ? { labels: [...new Set(labels.map((label) => label.toLowerCase()))] } : {}),
-        },
-      });
-      await this.audit.record(transaction, {
-        organizationId: actor.organizationId,
-        actorUserId: actor.userId,
-        actorSessionId: actor.sessionId,
-        action: 'UPDATE',
-        resource: 'matter',
-        resourceId: id,
-        before,
-        after: matter,
-      });
-      return matter;
-    });
+    const { courtNumber, labels, pipelineId, ...data } = input;
+    await this.assertReferences(actor.organizationId, data);
+    return this.prisma.$transaction(
+      async (transaction) => {
+        const where = {
+          id,
+          organizationId: actor.organizationId,
+          deletedAt: null,
+          ...(actor.clientId ? { clientId: actor.clientId } : {}),
+        };
+        const before = await transaction.matter.findFirst({
+          where,
+          include: { currentStage: { select: { isActive: true, pipelineId: true } } },
+        });
+        if (!before) throw new NotFoundException('Processo não encontrado');
+        const retainsStage =
+          pipelineId === before.pipelineId &&
+          before.currentStage?.isActive &&
+          before.currentStage.pipelineId === pipelineId;
+        const stage =
+          pipelineId && !retainsStage
+            ? await this.firstActiveStage(transaction, actor.organizationId, pipelineId)
+            : undefined;
+        const matter = await transaction.matter.update({
+          where,
+          data: {
+            ...data,
+            ...(stage ? { pipelineId: stage.pipelineId, currentStageId: stage.id } : {}),
+            ...(courtNumber !== undefined
+              ? { courtNumberNormalized: courtNumber ? normalizeCourtNumber(courtNumber) : null }
+              : {}),
+            ...(labels ? { labels: [...new Set(labels.map((label) => label.toLowerCase()))] } : {}),
+          },
+        });
+        await this.audit.record(transaction, {
+          organizationId: actor.organizationId,
+          actorUserId: actor.userId,
+          actorSessionId: actor.sessionId,
+          action: 'UPDATE',
+          resource: 'matter',
+          resourceId: id,
+          before,
+          after: matter,
+        });
+        if (stage) await this.recordStageMove(transaction, actor, before, stage.id);
+        return matter;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   }
 
   async move(actor: AuthenticatedActor, id: string, input: MoveMatterInput) {
@@ -435,33 +459,14 @@ export class MattersService {
           where: {
             id,
             organizationId: actor.organizationId,
+            pipelineId: matter.pipelineId,
             currentStageId: matter.currentStageId,
           },
           data: { currentStageId: stage.id },
         });
         if (changed.count !== 1)
           throw new ConflictException('O processo foi movimentado por outro usuário');
-        const history = await transaction.matterStageHistory.create({
-          data: {
-            organizationId: actor.organizationId,
-            matterId: id,
-            fromStageId: matter.currentStageId,
-            toStageId: stage.id,
-            movedById: actor.userId,
-            ...(input.reason ? { reason: input.reason } : {}),
-          },
-        });
-        await this.audit.record(transaction, {
-          organizationId: actor.organizationId,
-          actorUserId: actor.userId,
-          actorSessionId: actor.sessionId,
-          action: 'MOVE',
-          resource: 'matter',
-          resourceId: id,
-          before: { currentStageId: matter.currentStageId },
-          after: { currentStageId: stage.id },
-          metadata: { historyId: history.id },
-        });
+        await this.recordStageMove(transaction, actor, matter, stage.id, input.reason);
         return transaction.matter.findUniqueOrThrow({
           where: { id },
           include: { currentStage: true },
@@ -469,6 +474,116 @@ export class MattersService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
+  }
+
+  async convert(actor: AuthenticatedActor, id: string, input: ConvertMatterInput) {
+    if (actor.clientId) throw new ForbiddenException('Operação restrita à equipe');
+    return this.prisma.$transaction(
+      async (transaction) => {
+        const where = { id, organizationId: actor.organizationId, deletedAt: null };
+        const before = await transaction.matter.findFirst({
+          where,
+          include: {
+            pipeline: { select: { kind: true, organizationId: true } },
+            client: { select: { organizationId: true, deletedAt: true } },
+          },
+        });
+        if (!before) throw new NotFoundException('Oportunidade não encontrada');
+        if (
+          before.pipeline?.kind !== 'COMMERCIAL' ||
+          before.pipeline.organizationId !== actor.organizationId ||
+          (before.status !== 'LEAD' && before.status !== 'ACTIVE') ||
+          before.lostReason
+        ) {
+          throw new ConflictException(
+            'Apenas oportunidades comerciais em aberto podem ser convertidas',
+          );
+        }
+        if (before.client.organizationId !== actor.organizationId || before.client.deletedAt) {
+          throw new ConflictException('A oportunidade precisa estar vinculada a um cliente ativo');
+        }
+        const stage = await this.firstActiveStage(
+          transaction,
+          actor.organizationId,
+          input.pipelineId,
+          'LEGAL',
+        );
+        const matter = await transaction.matter.update({
+          where,
+          data: { pipelineId: stage.pipelineId, currentStageId: stage.id, status: 'ACTIVE' },
+        });
+        await this.audit.record(transaction, {
+          organizationId: actor.organizationId,
+          actorUserId: actor.userId,
+          actorSessionId: actor.sessionId,
+          action: 'UPDATE',
+          resource: 'matter',
+          resourceId: id,
+          before: { pipelineId: before.pipelineId, status: before.status },
+          after: { pipelineId: matter.pipelineId, status: matter.status },
+          metadata: { operation: 'COMMERCIAL_CONVERSION' },
+        });
+        await this.recordStageMove(
+          transaction,
+          actor,
+          before,
+          stage.id,
+          'Oportunidade convertida em processo jurídico',
+        );
+        return matter;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  private async firstActiveStage(
+    transaction: Prisma.TransactionClient,
+    organizationId: string,
+    pipelineId: string,
+    kind?: 'LEGAL',
+  ) {
+    const stage = await transaction.pipelineStage.findFirst({
+      where: {
+        organizationId,
+        pipelineId,
+        isActive: true,
+        pipeline: { organizationId, isActive: true, ...(kind ? { kind } : {}) },
+      },
+      orderBy: { position: 'asc' },
+      select: { id: true, pipelineId: true },
+    });
+    if (!stage) throw new NotFoundException('Pipeline sem etapa ativa disponível');
+    return stage;
+  }
+
+  private async recordStageMove(
+    transaction: Prisma.TransactionClient,
+    actor: AuthenticatedActor,
+    matter: { id: string; currentStageId: string | null },
+    toStageId: string,
+    reason?: string,
+  ) {
+    const history = await transaction.matterStageHistory.create({
+      data: {
+        organizationId: actor.organizationId,
+        matterId: matter.id,
+        fromStageId: matter.currentStageId,
+        toStageId,
+        movedById: actor.userId,
+        ...(reason ? { reason } : {}),
+      },
+    });
+    await this.audit.record(transaction, {
+      organizationId: actor.organizationId,
+      actorUserId: actor.userId,
+      actorSessionId: actor.sessionId,
+      action: 'MOVE',
+      resource: 'matter',
+      resourceId: matter.id,
+      before: { currentStageId: matter.currentStageId },
+      after: { currentStageId: toStageId },
+      metadata: { historyId: history.id },
+    });
   }
 
   async addParty(actor: AuthenticatedActor, matterId: string, input: CreateMatterPartyInput) {

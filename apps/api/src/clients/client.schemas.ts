@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import { paginationSchema } from '../common/schemas';
+
+export const clientListSchema = paginationSchema.extend({
+  state: z.enum(['active', 'archived']).optional(),
+});
+export type ClientListInput = z.infer<typeof clientListSchema>;
 
 export const createClientSchema = z.object({
   type: z.enum(['PERSON', 'COMPANY']),
@@ -17,15 +23,22 @@ export const updateClientSchema = createClientSchema.partial().extend({
   expectedUpdatedAt: z.string().datetime({ offset: true }).optional(),
 });
 
-export const createContactSchema = z.object({
+const contactSchema = z.object({
   name: z.string().trim().min(2).max(200),
   role: z.string().trim().max(120).optional(),
   email: z.string().email().max(320).optional(),
   phone: z.string().trim().max(40).optional(),
-  isPrimary: z.boolean().default(false),
+  isPrimary: z.boolean(),
 });
 
-export const updateContactSchema = createContactSchema.partial();
+export const createContactSchema = contactSchema.extend({
+  isPrimary: contactSchema.shape.isPrimary.default(false),
+});
+export const updateContactSchema = contactSchema.partial().extend({
+  role: contactSchema.shape.role.nullable(),
+  email: contactSchema.shape.email.nullable(),
+  phone: contactSchema.shape.phone.nullable(),
+});
 
 export type CreateClientInput = z.infer<typeof createClientSchema>;
 export type UpdateClientInput = z.infer<typeof updateClientSchema>;

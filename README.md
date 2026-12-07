@@ -1,4 +1,6 @@
-# Lívio
+# Little Bird
+
+**Controle Lívio**
 
 CRM jurídico e controle financeiro multiempresa. Supabase concentra Database, Auth e Storage; a API aplica autorização, regras de negócio e auditoria. Prisma é o ORM, e as migrations operacionais ficam no Supabase.
 
@@ -22,6 +24,7 @@ packages/
   ui/           Componentes compartilhados
 supabase/       Configuração local e migrations versionadas
 tools/          Ferramentas agrupadas por domínio
+.github/        Workflows de CI e recuperação
 docs/           Documentação técnica e operacional atual
 ```
 
@@ -55,10 +58,10 @@ npm run db:validate
 npm run build
 ```
 
-A CI também valida navegador, Auth/RLS/Storage, concorrência financeira, scanner, captura local de email e recuperação em infraestrutura descartável. Resultados anteriores e limites estão na [homologação atual](docs/HOMOLOGACAO_2026_11_22.md).
+A CI também valida navegador, Auth/RLS/Storage, concorrência financeira, scanner, captura local de email e recuperação em infraestrutura descartável. Consulte o [índice de homologação](docs/README.md#release-10) para resultados, evidências e pendências da release.
 
 ## Documentação e operação
 
 Comece pelo [índice técnico](docs/README.md). O roteiro de publicação está em [DEPLOYMENT.md](docs/DEPLOYMENT.md); organização, decisões e pendências atuais estão em [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md).
 
-Relatórios gerados, capturas e traces não pertencem ao código. Ferramentas devem gravá-los em `test-results/` ou em uma pasta privada explicitamente escolhida; esses materiais ficam fora do Git e do upload Vercel.
+Grave capturas, logs e saídas de testes em `test-results/` ou em uma pasta privada autorizada. Preserve evidências de aceite com um índice e hashes. O build da web copia os recursos de OCR a partir das dependências instaladas pelo lockfile.

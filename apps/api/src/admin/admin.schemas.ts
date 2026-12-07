@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { permissionActions, permissionResources } from '@livio/shared';
 
+const roleIdsSchema = z
+  .array(z.string().uuid())
+  .min(1)
+  .max(20)
+  .refine((ids) => new Set(ids).size === ids.length, 'Selecione perfis distintos');
+
 export const createUserSchema = z.object({
   email: z
     .string()
@@ -9,11 +15,14 @@ export const createUserSchema = z.object({
     .transform((value) => value.trim().toLowerCase()),
   fullName: z.string().trim().min(2).max(200),
   clientId: z.string().uuid().optional(),
-  roleIds: z.array(z.string().uuid()).min(1).max(20),
+  roleIds: roleIdsSchema,
   delivery: z.enum(['LINK', 'EMAIL']).default('LINK'),
 });
 
 export const userStatusSchema = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED', 'ARCHIVED']) });
+export const userRolesSchema = z
+  .object({ roleIds: roleIdsSchema, clientId: z.string().uuid().nullable().optional() })
+  .strict();
 
 export const accessAlertSettingsSchema = z
   .object({
@@ -43,5 +52,6 @@ export const createRoleSchema = z.object({
 
 export type CreateUserInput = z.infer<typeof createUserSchema>;
 export type UserStatusInput = z.infer<typeof userStatusSchema>;
+export type UserRolesInput = z.infer<typeof userRolesSchema>;
 export type AccessAlertSettingsInput = z.infer<typeof accessAlertSettingsSchema>;
 export type CreateRoleInput = z.infer<typeof createRoleSchema>;

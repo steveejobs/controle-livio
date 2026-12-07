@@ -86,8 +86,21 @@ export class StorageRecoveryAdminService {
         where: { organizationId, state: 'OPEN', notificationUndelivered: true },
       }),
     ]);
+    const [storageReady, jobs] = await Promise.all([
+      this.storage.isPrivateBucketReady(),
+      this.prisma.scheduledJobState.findMany({
+        where: { jobName: { in: ['notifications', 'storage_recovery'] } },
+        select: { jobName: true, lastCompletedAt: true, lastFailedAt: true },
+        orderBy: { jobName: 'asc' },
+      }),
+    ]);
+    const scannerConfigured = Boolean(
+      this.config.get('CLAMAV_GATEWAY_URL', { infer: true }) ||
+      this.config.get('CLAMAV_HOST', { infer: true }),
+    );
     return {
       incidents,
+      operations: { storageReady, scannerConfigured, jobs },
       pending,
       overdue,
       undelivered,

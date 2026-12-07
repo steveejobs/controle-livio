@@ -62,6 +62,18 @@ test('processes and documents load the next page without hiding earlier records'
                 }),
               };
       }
+    } else if (pathname === '/v1/matters/matter-special/timeline') {
+      body = {
+        matter: {
+          id: 'matter-special',
+          reference: 'P-ESPECIAL',
+          title: 'Processo Especial',
+          status: 'ACTIVE',
+          priority: 'MEDIUM',
+          client: { id: 'client-1', displayName: 'Cliente QA' },
+        },
+        entries: [],
+      };
     } else if (pathname === '/v1/documents') {
       body = {
         total: 26,
@@ -125,4 +137,58 @@ test('processes and documents load the next page without hiding earlier records'
   await search.press('Enter');
   await expect(page.getByRole('heading', { name: 'Processos' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test('global search opens a client while the Clients module is already active', async ({
+  page,
+}) => {
+  const clients = [
+    { id: 'client-search', type: 'PERSON', displayName: 'Cliente QA da busca' },
+    { id: 'client-search-next', type: 'PERSON', displayName: 'Outro cliente QA' },
+  ];
+  await page.route('**/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    let body: unknown;
+    if (path === '/v1/auth/me') {
+      body = {
+        user: { id: 'qa-search', email: 'qa@example.test', permissions: ['clients:view'] },
+        organization: { name: 'Organização QA' },
+      };
+    } else if (path === '/v1/clients') {
+      body = { items: clients, total: clients.length };
+    } else if (path.startsWith('/v1/clients/') && path.endsWith('/overview')) {
+      const client = clients.find(({ id }) => path === '/v1/clients/' + id + '/overview');
+      expect(client).toBeDefined();
+      body = {
+        client,
+        contacts: [],
+        matters: [],
+        contracts: [],
+        financial: { outstanding: [], receivables: [], payments: [] },
+        documents: [],
+        internalNotes: [],
+        clientMessages: [],
+      };
+    } else if (path.startsWith('/v1/audit-logs/')) {
+      body = { recorded: true };
+    } else {
+      throw new Error('Unexpected QA API request: ' + path);
+    }
+    await route.fulfill({ json: body, headers: { 'access-control-allow-origin': '*' } });
+  });
+
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Clientes', exact: true })).toBeVisible();
+  for (const client of clients) {
+    await page.getByRole('combobox', { name: 'Busca global' }).fill(client.displayName);
+    const overview = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === '/v1/clients/' + client.id + '/overview',
+    );
+    await page.getByRole('option', { name: 'Cliente: ' + client.displayName }).click();
+    expect((await overview).status()).toBe(200);
+    await expect(
+      page.getByRole('heading', { name: client.displayName, exact: true }),
+    ).toBeVisible();
+  }
+  await expect(page.getByRole('heading', { name: clients[0]!.displayName })).toHaveCount(0);
 });

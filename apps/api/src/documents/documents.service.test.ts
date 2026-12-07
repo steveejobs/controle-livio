@@ -21,6 +21,44 @@ const actor: AuthenticatedActor = {
 };
 
 describe('documentos privados', () => {
+  it('verifica a imagem de identificação antes de devolver autorização de leitura', async () => {
+    const scanner = { assertClean: vi.fn().mockResolvedValue(undefined) };
+    const storage = { upload: vi.fn() };
+    const service = new DocumentsService(
+      {} as never,
+      storage as never,
+      {} as never,
+      { get: vi.fn().mockReturnValue(4) } as never,
+      {} as never,
+      {} as never,
+      scanner as never,
+      recoveryWriterDouble(storage as never) as never,
+    );
+    const staff: AuthenticatedActor = {
+      ...actor,
+      clientId: undefined,
+      permissions: ['clients:create'],
+    };
+    const image = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]);
+    const file = {
+      buffer: image,
+      size: image.length,
+      mimetype: 'image/png',
+    } as Express.Multer.File;
+
+    await expect(service.scanIdentification(actor, file)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(
+      service.scanIdentification(staff, { ...file, mimetype: 'image/jpeg' }),
+    ).rejects.toThrow('conteúdo incompatível');
+    expect(scanner.assertClean).not.toHaveBeenCalled();
+
+    await expect(service.scanIdentification(staff, file)).resolves.toBeUndefined();
+    expect(scanner.assertClean).toHaveBeenCalledExactlyOnceWith(image, 'image/png');
+    expect(storage.upload).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['arquivo infectado', new UnprocessableEntityException('Arquivo de teste bloqueado')],
     ['scanner indisponível', new ServiceUnavailableException('Scanner de teste indisponível')],
@@ -242,95 +280,167 @@ describe('documentos privados', () => {
     expect(storage.signedUrl).not.toHaveBeenCalled();
   });
 
-  it('gera um rascunho interno, vinculado ao cliente e salvo no storage privado', async () => {
-    const generatedActor: AuthenticatedActor = {
-      ...actor,
-      permissions: ['clients:view', 'documents:create'],
-    };
-    const client = {
-      id: actor.clientId,
-      type: 'PERSON',
-      displayName: 'Cliente QA',
-      legalName: null,
-      taxIdNormalized: '52998224725',
-      address: { street: 'Rua Central', number: '10', city: 'Balsas', state: 'MA' },
-      customFields: {},
-    };
-    const documentFind = vi.fn().mockResolvedValue(null);
-    const documentCreate = vi.fn().mockResolvedValue({
-      id: 'generated-document',
-      title: 'Gerado automaticamente · Declaração de hipossuficiência',
-      status: 'DRAFT',
-      versions: [{ id: 'version-1', sizeBytes: 4096n }],
-    });
-    const prisma = {
-      client: { findFirst: vi.fn().mockResolvedValue(client) },
-      document: { findFirst: documentFind },
-      $transaction: vi.fn(async (operation: (tx: unknown) => unknown) =>
-        operation({ document: { create: documentCreate } }),
-      ),
-    };
-    const storage = { upload: vi.fn().mockResolvedValue(undefined), remove: vi.fn() };
-    const generator = {
-      generate: vi.fn().mockResolvedValue(Buffer.from('PK\x03\x04mock')),
-      generatePdf: vi.fn().mockResolvedValue(Buffer.from('%PDF-1.7 mock')),
-    };
-    const settings = {
-      forGeneration: vi.fn(),
-      templateForGeneration: vi.fn().mockResolvedValue('Modelo de declaração'),
-    };
-    const audit = { record: vi.fn().mockResolvedValue(undefined) };
-    const config = { get: vi.fn().mockReturnValue(10) };
-    const service = new DocumentsService(
-      prisma as never,
-      storage as never,
-      audit as never,
-      config as never,
-      generator as never,
-      settings as never,
-      { assertClean: vi.fn() } as never,
-      recoveryWriterDouble(storage as never) as never,
-    );
-    const generatedResult = {
-      id: 'generated-document',
-      status: 'DRAFT',
-      versions: [{ id: 'version-2', sizeBytes: String(Buffer.from('%PDF-1.7 mock').length) }],
-    };
-    vi.spyOn(service, 'addVersion').mockResolvedValue({ version: 2 } as never);
-    vi.spyOn(service, 'getDocument').mockResolvedValue(generatedResult as never);
+  it.each(['sucesso', 'falha de DOCX', 'falha de PDF', 'primeira emissão concorrente'])(
+    'salva DOCX e PDF do rascunho juntos (%s)',
+    async (scenario) => {
+      const generatedActor: AuthenticatedActor = {
+        ...actor,
+        permissions: ['clients:view', 'documents:create'],
+      };
+      const client = {
+        id: actor.clientId,
+        type: 'PERSON',
+        displayName: 'Cliente QA',
+        legalName: null,
+        taxIdNormalized: '52998224725',
+        address: { street: 'Rua Central', number: '10', city: 'Balsas', state: 'MA' },
+        customFields: {},
+      };
+      const documentFind = vi.fn().mockResolvedValue(null);
+      const documentCreate = vi.fn().mockResolvedValue({
+        id: 'generated-document',
+        title: 'Gerado automaticamente · Declaração de hipossuficiência',
+        status: 'DRAFT',
+        versions: [{ id: 'version-1', sizeBytes: 4096n }],
+      });
+      const versionCreate = vi.fn().mockResolvedValue({ version: 2, sizeBytes: 13n });
+      const existingDraftInTransaction = vi.fn(async ({ where }: { where: object }) => {
+        if (!('category' in where)) return { currentVersion: 1 };
+        return scenario === 'primeira emissão concorrente' ? { id: 'other-draft' } : null;
+      });
+      const transactionClient = {
+        $queryRaw: vi.fn(),
+        document: {
+          create: documentCreate,
+          findFirst: existingDraftInTransaction,
+          update: vi.fn(),
+        },
+        documentVersion: { create: versionCreate },
+        documentSigningRequest: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      };
+      const prisma = {
+        client: { findFirst: vi.fn().mockResolvedValue(client) },
+        document: { findFirst: documentFind },
+        $transaction: vi.fn(async (operation: (tx: unknown) => unknown) =>
+          operation(transactionClient),
+        ),
+      };
+      const storage = { upload: vi.fn().mockResolvedValue(undefined), remove: vi.fn() };
+      const generator = {
+        generate: vi.fn().mockResolvedValue(Buffer.from('PK\x03\x04mock')),
+        generatePdf: vi.fn().mockResolvedValue(Buffer.from('%PDF-1.7 mock')),
+      };
+      const settings = {
+        forGeneration: vi.fn().mockResolvedValue({ template: 'Modelo de declaração' }),
+      };
+      const audit = { record: vi.fn().mockResolvedValue(undefined) };
+      const config = { get: vi.fn().mockReturnValue(10) };
+      const scannerError = new ServiceUnavailableException('Scanner de teste indisponível');
+      const scanner = {
+        assertClean: vi.fn(async (_buffer: Buffer, mime: string) => {
+          if (scenario === 'falha de DOCX' && mime !== 'application/pdf') throw scannerError;
+          if (scenario === 'falha de PDF' && mime === 'application/pdf') throw scannerError;
+        }),
+      };
+      const service = new DocumentsService(
+        prisma as never,
+        storage as never,
+        audit as never,
+        config as never,
+        generator as never,
+        settings as never,
+        scanner as never,
+        recoveryWriterDouble(storage as never) as never,
+      );
+      const generatedResult = {
+        id: 'generated-document',
+        status: 'DRAFT',
+        versions: [{ id: 'version-2', sizeBytes: String(Buffer.from('%PDF-1.7 mock').length) }],
+      };
+      vi.spyOn(service, 'getDocument').mockResolvedValue(generatedResult as never);
 
-    const result = await service.generate(generatedActor, {
-      clientId: actor.clientId!,
-      category: 'HIPOSSUFICIENCIA',
-    });
+      const generation = service.generate(generatedActor, {
+        clientId: actor.clientId!,
+        category: 'HIPOSSUFICIENCIA',
+      });
 
-    expect(result.status).toBe('DRAFT');
-    expect(result.versions?.[0]?.sizeBytes).toBe(String(Buffer.from('%PDF-1.7 mock').length));
-    expect(storage.upload).toHaveBeenCalledWith(
-      expect.stringMatching(/^organizations\/org-a\/documents\/[0-9a-f-]{36}\//),
-      Buffer.from('PK\x03\x04mock'),
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'legal-documents',
-    );
-    expect(documentCreate.mock.calls[0]![0].data).toMatchObject({
-      clientId: actor.clientId,
-      category: 'HIPOSSUFICIENCIA',
-      visibility: 'INTERNAL',
-      status: 'DRAFT',
-    });
-    expect(settings.templateForGeneration).toHaveBeenCalledWith('org-a', 'HIPOSSUFICIENCIA');
-    expect(generator.generate).toHaveBeenCalledWith(
-      'HIPOSSUFICIENCIA',
-      client,
-      expect.objectContaining({ template: 'Modelo de declaração' }),
-    );
-    expect(generator.generatePdf).toHaveBeenCalledWith(
-      'HIPOSSUFICIENCIA',
-      client,
-      expect.objectContaining({ template: expect.any(String) }),
-    );
-    expect(audit.record).toHaveBeenCalledOnce();
-  });
+      if (scenario === 'falha de DOCX') {
+        await expect(generation).rejects.toBe(scannerError);
+        expect(scanner.assertClean).toHaveBeenCalledOnce();
+        expect(storage.upload).not.toHaveBeenCalled();
+        expect(documentCreate).not.toHaveBeenCalled();
+        expect(versionCreate).not.toHaveBeenCalled();
+        return;
+      }
+
+      if (scenario === 'falha de PDF') {
+        await expect(generation).rejects.toBe(scannerError);
+        expect(documentCreate).not.toHaveBeenCalled();
+        expect(versionCreate).not.toHaveBeenCalled();
+        expect(storage.remove).toHaveBeenCalledWith(
+          storage.upload.mock.calls[0]?.[0],
+          'legal-documents',
+        );
+        return;
+      }
+
+      if (scenario === 'primeira emissão concorrente') {
+        await expect(generation).rejects.toMatchObject({ status: 409 });
+        expect(documentCreate).not.toHaveBeenCalled();
+        expect(versionCreate).not.toHaveBeenCalled();
+        expect(storage.upload).toHaveBeenCalledTimes(2);
+        for (const [key] of storage.upload.mock.calls) {
+          expect(storage.remove).toHaveBeenCalledWith(key, 'legal-documents');
+        }
+        return;
+      }
+
+      const result = await generation;
+
+      expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+        isolationLevel: 'Serializable',
+        maxWait: 10_000,
+        timeout: 15_000,
+      });
+      expect(result.status).toBe('DRAFT');
+      expect(result.versions?.[0]?.sizeBytes).toBe(String(Buffer.from('%PDF-1.7 mock').length));
+      expect(storage.upload).toHaveBeenCalledWith(
+        expect.stringMatching(/^organizations\/org-a\/documents\/[0-9a-f-]{36}\//),
+        Buffer.from('PK\x03\x04mock'),
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'legal-documents',
+      );
+      const draftScope = expect.objectContaining({ signedFromRequests: { none: {} } });
+      expect(documentFind).toHaveBeenCalledWith(expect.objectContaining({ where: draftScope }));
+      expect(existingDraftInTransaction).toHaveBeenCalledWith(
+        expect.objectContaining({ where: draftScope }),
+      );
+      expect(documentCreate.mock.calls[0]![0].data).toMatchObject({
+        clientId: actor.clientId,
+        category: 'HIPOSSUFICIENCIA',
+        visibility: 'INTERNAL',
+        status: 'DRAFT',
+      });
+      expect(settings.forGeneration).toHaveBeenCalledWith('org-a', 'HIPOSSUFICIENCIA');
+      expect(generator.generate).toHaveBeenCalledWith(
+        'HIPOSSUFICIENCIA',
+        client,
+        expect.objectContaining({ template: 'Modelo de declaração' }),
+      );
+      expect(generator.generatePdf).toHaveBeenCalledWith(
+        'HIPOSSUFICIENCIA',
+        client,
+        expect.objectContaining({ template: expect.any(String) }),
+      );
+      expect(versionCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ version: 2, mimeType: 'application/pdf' }),
+        }),
+      );
+      expect(prisma.$transaction).toHaveBeenCalledOnce();
+      expect(audit.record).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it('nega a geração sem permissão de leitura dos dados usados no documento', async () => {
     const service = new DocumentsService(

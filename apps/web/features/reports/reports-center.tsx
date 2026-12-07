@@ -19,7 +19,7 @@ const initialTo = `${new Date().getFullYear() + 1}-01-01`;
 function cell(value: unknown, key: string, currency?: string) {
   if (
     typeof value === 'string' &&
-    /(amount|balance|expenses|receivables|net_cash|projected_net)/.test(key)
+    /(amount|balance|expenses|receivables|net_cash|projected_net)/i.test(key)
   )
     return formatMoney(value, currency ?? 'BRL');
   if (value === null || value === undefined) return '—';
@@ -38,15 +38,19 @@ export function ReportsCenter({
   const [to, setTo] = useState(initialTo);
   const [groupBy, setGroupBy] = useState('month');
   const [exportError, setExportError] = useState<string>();
+  const [exporting, setExporting] = useState(false);
   const query = rangedReports.has(report) ? `?from=${from}&to=${to}&groupBy=${groupBy}` : '';
   const { data, error, reload } = useApiData<ReportResult>(`/reports/${report}${query}`);
   const headers = data?.rows[0] ? Object.keys(data.rows[0]) : [];
   const exportCsv = async () => {
     setExportError(undefined);
+    setExporting(true);
     try {
       await downloadApiFile(`/reports/${report}/export.csv${query}`, `livio-${report}.csv`);
     } catch (caught) {
       setExportError(caught instanceof ApiError ? caught.message : 'Não foi possível exportar.');
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -61,8 +65,8 @@ export function ReportsCenter({
           </span>
         </div>
         {isAdministrator && permissions.includes('reports:export') && (
-          <button className="secondary" onClick={() => void exportCsv()}>
-            Exportar CSV
+          <button className="secondary" disabled={exporting} onClick={() => void exportCsv()}>
+            {exporting ? 'Exportando CSV…' : 'Exportar CSV'}
           </button>
         )}
       </header>
@@ -107,9 +111,15 @@ export function ReportsCenter({
           </>
         )}
       </div>
-      {(error || exportError) && (
+      {exportError && (
         <div role="alert" className="notice notice-error">
-          {exportError || error?.message}
+          {exportError}
+          <button onClick={() => void exportCsv()}>Tentar exportar novamente</button>
+        </div>
+      )}
+      {error && (
+        <div role="alert" className="notice notice-error">
+          {error.message}
           <button onClick={reload}>Tentar novamente</button>
         </div>
       )}

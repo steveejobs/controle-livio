@@ -33,6 +33,15 @@ export class StorageService {
     );
   }
 
+  async isPrivateBucketReady(): Promise<boolean> {
+    try {
+      const { data, error } = await this.client.storage.getBucket(this.bucket);
+      return !error && data?.public === false;
+    } catch {
+      return false;
+    }
+  }
+
   async upload(key: string, buffer: Buffer, mimeType: string, bucket = this.bucket): Promise<void> {
     const { error } = await this.client.storage.from(bucket).upload(key, buffer, {
       contentType: mimeType,

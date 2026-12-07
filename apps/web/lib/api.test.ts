@@ -42,6 +42,71 @@ describe('authenticated API client', () => {
     expect(headers.get('X-Organization-Id')).toBe('organization-for-test');
   });
 
+  it('pina a organização resolvida e invalida leituras do contexto anterior', async () => {
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+      const organization = new Headers(init.headers).get('X-Organization-Id');
+      return new Response(JSON.stringify({ organization }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { api, pinOrganization } = await import('./api');
+
+    await expect(api('/clients')).resolves.toEqual({ organization: 'organization-for-test' });
+    pinOrganization('office-a');
+    window.localStorage.getItem = vi.fn(() => 'other-tab-office');
+    await expect(api('/clients')).resolves.toEqual({ organization: 'office-a' });
+    await expect(api('/clients')).resolves.toEqual({ organization: 'office-a' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('registra a próxima escolha sem mudar o destino de operações no documento atual', async () => {
+    const pendingSelection = new Map<string, string>();
+    const reload = vi.fn();
+    const storage = {
+      getItem: (key: string) => pendingSelection.get(key) ?? null,
+      setItem: (key: string, value: string) => pendingSelection.set(key, value),
+      removeItem: (key: string) => pendingSelection.delete(key),
+    };
+    Object.assign(window, { sessionStorage: storage, location: { reload } });
+    auth.getSession.mockResolvedValue({
+      data: { session: { access_token: 'access-token-for-test' } },
+    });
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+      const organization = new Headers(init.headers).get('X-Organization-Id');
+      return new Response(JSON.stringify({ organization }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { api, reloadForOrganization, pinOrganization } = await import('./api');
+    pinOrganization('office-a');
+    const pendingWrite = api('/clients', { method: 'POST', body: '{}' });
+    reloadForOrganization('office-b');
+    expect(reload).toHaveBeenCalledOnce();
+    await expect(pendingWrite).resolves.toEqual({ organization: 'office-a' });
+    await expect(api('/clients')).resolves.toEqual({ organization: 'office-a' });
+
+    vi.resetModules();
+    const newDocument = await import('./api');
+    await expect(newDocument.api('/clients')).resolves.toEqual({ organization: 'office-b' });
+    expect(newDocument.consumeOrganizationChange('office-a')).toBe(false);
+    expect(newDocument.consumeOrganizationChange('office-b')).toBe(true);
+    expect(newDocument.consumeOrganizationChange('office-b')).toBe(false);
+  });
+
+  it('consulta a descoberta de organização sempre sem cache do app e do navegador', async () => {
+    const fetchMock = vi.fn(async () => new Response('{"items":[]}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { api } = await import('./api');
+
+    await api('/auth/organizations');
+    await api('/auth/organizations');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        cache: 'no-store',
+      }),
+    );
+  });
+
   it('reaproveita leituras brevemente e invalida o cache após uma escrita', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ items: [] }), {

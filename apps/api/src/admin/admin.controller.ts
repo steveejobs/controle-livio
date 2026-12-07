@@ -8,10 +8,12 @@ import { AdminService } from './admin.service';
 import {
   createRoleSchema,
   createUserSchema,
+  userRolesSchema,
   userStatusSchema,
   accessAlertSettingsSchema,
   type CreateRoleInput,
   type CreateUserInput,
+  type UserRolesInput,
   type UserStatusInput,
   type AccessAlertSettingsInput,
 } from './admin.schemas';
@@ -36,6 +38,16 @@ export class AdminController {
     @Body(new ZodValidationPipe(userStatusSchema)) input: UserStatusInput,
   ) {
     return this.admin.setUserStatus(actor, id, input);
+  }
+  @Patch('users/:id/roles')
+  @RequirePermission('users:manage')
+  @RequireAdministrator()
+  changeRoles(
+    @CurrentActor() actor: AuthenticatedActor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(userRolesSchema)) input: UserRolesInput,
+  ) {
+    return this.admin.setUserRoles(actor, id, input);
   }
   @Post('users/:id/recovery-link')
   @RequirePermission('users:manage')

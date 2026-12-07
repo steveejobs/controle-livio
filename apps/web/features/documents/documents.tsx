@@ -8,6 +8,7 @@ import { ClientSelectField } from '../shared/client-select-field';
 import { LoadMore } from '../shared/load-more';
 import { usePaginatedData } from '../shared/use-paginated-data';
 import { DocumentTemplateEditor } from './document-template-editor';
+import { DocumentVersions } from './document-versions';
 import { normalizeWhatsAppPhone } from '../clients/whatsapp-collection';
 import { getDocumentUploadSizeError } from '../shared/document-upload-limit';
 
@@ -445,7 +446,7 @@ export function Documents({
         </div>
       )}
       {!documents.data && !documents.error ? (
-        <div className="loading" aria-label="Carregando documentos">
+        <div className="loading" role="status" aria-label="Carregando documentos">
           <i />
           <i />
           <i />
@@ -487,7 +488,9 @@ export function Documents({
                     <button className="table-action" onClick={() => void open(document.id)}>
                       Abrir
                     </button>
+                    <DocumentVersions documentId={document.id} />
                     {canRequestSignature &&
+                      document.client &&
                       document.versions?.[0]?.mimeType === 'application/pdf' && (
                         <button className="table-action" onClick={() => setSignatureFor(document)}>
                           Solicitar assinatura
@@ -546,12 +549,16 @@ export function Documents({
             </tbody>
           </table>
         </div>
-      ) : (
+      ) : documents.data && !documents.error ? (
         <div className="empty">
           <strong>Nenhum documento</strong>
-          <span>Envie o primeiro arquivo para começar.</span>
+          <span>
+            {canCreate
+              ? 'Use “Enviar documento” para incluir o primeiro arquivo.'
+              : 'Os documentos disponíveis para seu perfil aparecerão aqui.'}
+          </span>
         </div>
-      )}
+      ) : null}
       {documents.data && (
         <LoadMore
           shown={documents.data.items.length}

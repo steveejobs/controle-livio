@@ -1,4 +1,6 @@
-# Candidata de publicação
+# Candidata de publicação de novembro de 2026
+
+Os resultados abaixo se referem à rodada de 22/11/2026. O [índice da release 1.0](README.md#release-10) reúne o estado, a identidade e as pendências da candidata atual.
 
 O proprietário autorizou a organização e publicação na Vercel em 22/11/2026.
 

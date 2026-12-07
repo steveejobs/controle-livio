@@ -6,6 +6,8 @@ export async function scanHttps(
   token: string,
   timeoutMs: number,
 ): Promise<void> {
+  let phase = 'configuration';
+  let upstreamStatus: number | undefined;
   try {
     const url = new URL(endpoint);
     if (
@@ -17,6 +19,7 @@ export async function scanHttps(
       token.length < 32
     )
       throw new Error('configuration');
+    phase = 'transport';
     const signal = AbortSignal.timeout(timeoutMs);
     const response = await fetch(url, {
       method: 'POST',
@@ -25,11 +28,17 @@ export async function scanHttps(
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream' },
       body: new Uint8Array(file),
     });
-    if (
-      response.status !== 200 ||
-      response.headers.get('content-type')?.split(';')[0] !== 'application/json'
-    )
+    upstreamStatus = response.status;
+    if (response.status !== 200) {
+      phase = 'upstream_http';
+      await response.body?.cancel();
       throw new Error('response');
+    }
+    phase = 'protocol';
+    if (response.headers.get('content-type')?.split(';')[0] !== 'application/json') {
+      await response.body?.cancel();
+      throw new Error('content type');
+    }
     const reader = response.body?.getReader();
     if (!reader) throw new Error('body');
     const chunks: Uint8Array[] = [];
@@ -60,6 +69,10 @@ export async function scanHttps(
     if (result.verdict !== 'clean') throw new Error('verdict');
   } catch (error) {
     if (error instanceof UnprocessableEntityException) throw error;
-    throw new ServiceUnavailableException('A varredura de segurança não pôde ser concluída.');
+    throw new ServiceUnavailableException({
+      dependency: 'scanner',
+      phase: error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : phase,
+      upstreamStatus,
+    });
   }
 }

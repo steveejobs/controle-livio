@@ -2,8 +2,10 @@ import { createHash } from 'node:crypto';
 import {
   Controller,
   Get,
+  Header,
   Headers,
   Post,
+  Req,
   UnauthorizedException,
   BadRequestException,
 } from '@nestjs/common';
@@ -12,6 +14,10 @@ import type { AuthenticatedActor } from '@livio/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { CurrentActor } from './current-actor.decorator';
 import { AuthenticatedRoute } from './authenticated-route.decorator';
+import {
+  DiscoverOrganizations,
+  type OrganizationDiscoveryRequest,
+} from './discover-organizations.decorator';
 
 function accessEventId(value: string): string {
   const hex = createHash('sha256').update(value).digest('hex').slice(0, 32);
@@ -24,7 +30,17 @@ function accessEventId(value: string): string {
 export class AuthController {
   constructor(private readonly prisma: PrismaService) {}
 
+  @Get('organizations')
+  @Header('Cache-Control', 'no-store')
+  @AuthenticatedRoute()
+  @DiscoverOrganizations()
+  organizations(@Req() request: OrganizationDiscoveryRequest) {
+    if (!request.organizationChoices) throw new UnauthorizedException('Sessão não verificada');
+    return { items: request.organizationChoices };
+  }
+
   @Get('me')
+  @Header('Cache-Control', 'no-store')
   @AuthenticatedRoute()
   async me(@CurrentActor() actor: AuthenticatedActor) {
     if (!actor.membershipId || !actor.profileId) {

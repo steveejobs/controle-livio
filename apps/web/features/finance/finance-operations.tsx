@@ -311,6 +311,7 @@ export function FinanceOperations({
   const [receiptInstallmentId, setReceiptInstallmentId] = useState('');
   const [receivableClientId, setReceivableClientId] = useState('');
   const [receivableContractId, setReceivableContractId] = useState('');
+  const [paymentQuery, setPaymentQuery] = useState('');
   const [expenseClientId, setExpenseClientId] = useState('');
   const [expenseStatusFilter, setExpenseStatusFilter] = useState('');
   const [expenseCategoryFilter, setExpenseCategoryFilter] = useState('');
@@ -332,7 +333,7 @@ export function FinanceOperations({
     canViewReceivables && receivablesViewport.visible ? '/finance/receivables' : undefined,
   );
   const payments = usePaginatedData<Payment>(
-    canViewPayments && paymentsViewport.visible ? '/finance/payments' : undefined,
+    canViewPayments && paymentsViewport.visible ? `/finance/payments${paymentQuery}` : undefined,
   );
   const paymentChangeRequests = usePaginatedData<PaymentChangeRequest>(
     canRequestPaymentChange && paymentChangeRequestsViewport.visible
@@ -373,6 +374,8 @@ export function FinanceOperations({
     100,
   );
   const [adjusting, setAdjusting] = useState<string>();
+  const [renegotiating, setRenegotiating] = useState<string>();
+  const [renegotiationCount, setRenegotiationCount] = useState(1);
   const [reversing, setReversing] = useState<string>();
   const [editingPayment, setEditingPayment] = useState<Payment>();
   const [payingExpense, setPayingExpense] = useState<string>();
@@ -695,6 +698,35 @@ export function FinanceOperations({
       ['receivables', 'paymentReceivables'],
     ).then((ok) => {
       if (ok) setAdjusting(undefined);
+    });
+  };
+
+  const renegotiateReceivable = (event: FormEvent<HTMLFormElement>, receivable: Receivable) => {
+    event.preventDefault();
+    if (busy) return;
+    const form = new FormData(event.currentTarget);
+    const dates = form.getAll('dueDate');
+    const installments = form.getAll('amount').map((amount, index) => ({
+      sequence: index + 1,
+      amount: String(amount).trim().replace(',', '.'),
+      dueDate: dates[index],
+    }));
+    void finish(
+      () =>
+        api(`/finance/receivables/${receivable.id}/renegotiations`, {
+          method: 'POST',
+          body: JSON.stringify({
+            reference: form.get('reference'),
+            description: form.get('description'),
+            reason: form.get('reason'),
+            issueDate: form.get('issueDate'),
+            installments,
+          }),
+        }),
+      'Renegociação registrada.',
+      ['receivables', 'paymentReceivables'],
+    ).then((ok) => {
+      if (ok) setRenegotiating(undefined);
     });
   };
 
@@ -1149,6 +1181,86 @@ export function FinanceOperations({
                     </td>
                     {canApproveReceivables && (
                       <td>
+                        {['OPEN', 'PARTIALLY_PAID', 'OVERDUE'].includes(item.status) && (
+                          <button
+                            className="table-action"
+                            disabled={busy}
+                            aria-expanded={renegotiating === item.id}
+                            onClick={() => {
+                              setAdjusting(undefined);
+                              setRenegotiationCount(1);
+                              setRenegotiating(renegotiating === item.id ? undefined : item.id);
+                            }}
+                          >
+                            Renegociar saldo
+                          </button>
+                        )}
+                        {renegotiating === item.id && (
+                          <form
+                            aria-label={`Renegociar ${item.reference}`}
+                            className="stack-form compact-form"
+                            onSubmit={(event) => renegotiateReceivable(event, item)}
+                          >
+                            <p className="section-note">
+                              As novas parcelas devem totalizar o saldo em aberto na moeda da
+                              cobrança.
+                            </p>
+                            <label>
+                              Nova referência
+                              <input required name="reference" maxLength={80} />
+                            </label>
+                            <label>
+                              Descrição da nova cobrança
+                              <input required name="description" minLength={2} maxLength={500} />
+                            </label>
+                            <label>
+                              Motivo da renegociação
+                              <textarea required name="reason" minLength={3} maxLength={500} />
+                            </label>
+                            <label>
+                              Data de emissão
+                              <input required type="date" name="issueDate" defaultValue={today()} />
+                            </label>
+                            <label>
+                              Quantidade de parcelas
+                              <input
+                                type="number"
+                                min={1}
+                                max={240}
+                                step={1}
+                                required
+                                defaultValue={1}
+                                onChange={(event) => {
+                                  const count = event.target.valueAsNumber;
+                                  if (Number.isInteger(count) && count >= 1 && count <= 240)
+                                    setRenegotiationCount(count);
+                                }}
+                              />
+                            </label>
+                            {Array.from({ length: renegotiationCount }, (_, index) => (
+                              <fieldset key={index} className="stack-form">
+                                <legend>Parcela {index + 1}</legend>
+                                <label>
+                                  Valor
+                                  <input
+                                    required
+                                    name="amount"
+                                    inputMode="decimal"
+                                    pattern="[0-9]{1,15}([.,][0-9]{1,4})?"
+                                    defaultValue={index === 0 ? receivableBalance(item) : ''}
+                                  />
+                                </label>
+                                <label>
+                                  Vencimento
+                                  <input required type="date" name="dueDate" />
+                                </label>
+                              </fieldset>
+                            ))}
+                            <button className="secondary" disabled={busy}>
+                              Confirmar renegociação
+                            </button>
+                          </form>
+                        )}
                         {item.installments
                           .filter(
                             (part) => !['PAID', 'CANCELLED', 'RENEGOTIATED'].includes(part.status),
@@ -1157,9 +1269,10 @@ export function FinanceOperations({
                             <button
                               className="table-action"
                               key={part.id}
-                              onClick={() =>
-                                setAdjusting(adjusting === part.id ? undefined : part.id)
-                              }
+                              onClick={() => {
+                                setRenegotiating(undefined);
+                                setAdjusting(adjusting === part.id ? undefined : part.id);
+                              }}
                             >
                               Ajustar parcela {part.sequence}
                             </button>
@@ -1241,6 +1354,48 @@ export function FinanceOperations({
               {payments.data?.total ?? (paymentsViewport.visible ? 'Carregando…' : '—')} registros
             </span>
           </div>
+          <form
+            className="surface expense-filters"
+            aria-label="Filtrar pagamentos"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = new FormData(event.currentTarget);
+              const query = new URLSearchParams();
+              for (const name of ['status', 'from', 'to']) {
+                const value = form.get(name);
+                if (typeof value === 'string' && value) query.set(name, value);
+              }
+              setPaymentQuery(query.size ? `?${query}` : '');
+            }}
+            onReset={() => setPaymentQuery('')}
+          >
+            <label>
+              Status do pagamento
+              <select name="status">
+                <option value="">Todos</option>
+                <option value="CONFIRMED">Confirmados</option>
+                <option value="PENDING">Pendentes</option>
+                <option value="REVERSED">Estornados</option>
+                <option value="FAILED">Falhos</option>
+              </select>
+            </label>
+            <label>
+              Pago a partir de
+              <input type="date" name="from" />
+            </label>
+            <label>
+              Pago até
+              <input type="date" name="to" />
+            </label>
+            <div className="form-actions">
+              <button type="submit" className="secondary">
+                Aplicar filtros
+              </button>
+              <button type="reset" className="table-action">
+                Limpar filtros
+              </button>
+            </div>
+          </form>
           <div className="surface table-wrap" role="region" aria-label="Pagamentos" tabIndex={0}>
             <table>
               <thead>

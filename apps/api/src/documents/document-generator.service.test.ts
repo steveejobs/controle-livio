@@ -1,5 +1,12 @@
 import { BadRequestException } from '@nestjs/common';
-import { PDFDocument } from 'pdf-lib';
+import {
+  decodePDFRawStream,
+  PDFArray,
+  PDFDocument,
+  PDFName,
+  PDFRawStream,
+  StandardFonts,
+} from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import {
   DocumentGeneratorService,
@@ -39,6 +46,40 @@ describe('DocumentGeneratorService', () => {
     expect(file.subarray(0, 5).toString()).toBe('%PDF-');
     expect(pdf.getPageCount()).toBeGreaterThan(0);
     expect(pdf.getTitle()).toBeTruthy();
+    expect(
+      pdf.context
+        .enumerateIndirectObjects()
+        .some(
+          ([, object]) =>
+            object instanceof PDFRawStream &&
+            object.dict.get(PDFName.of('Subtype')) === PDFName.of('Image'),
+        ),
+    ).toBe(false);
+  });
+
+  it('quebra termos longos do PDF sem cortar conteúdo na margem', async () => {
+    const syntheticToken = 'CODIGOSINTETICO'.repeat(12);
+    const file = await new DocumentGeneratorService().generatePdf('HIPOSSUFICIENCIA', client, {
+      template: `${DEFAULT_DOCUMENT_TEMPLATES.HIPOSSUFICIENCIA}\n${syntheticToken}`,
+    });
+    const pdf = await PDFDocument.load(file);
+    const font = await pdf.embedFont(StandardFonts.TimesRomanBold);
+    let reconstructed = '';
+    for (const page of pdf.getPages()) {
+      const contents = page.node.Contents();
+      expect(contents).toBeInstanceOf(PDFArray);
+      for (const ref of (contents as PDFArray).asArray()) {
+        const bytes = decodePDFRawStream(pdf.context.lookup(ref, PDFRawStream)).decode();
+        const operators = Buffer.from(bytes).toString('ascii');
+        for (const [, encoded] of operators.matchAll(/<([0-9A-Fa-f]+)> Tj/g)) {
+          const text = Buffer.from(encoded!, 'hex').toString('latin1');
+          if (!/^[CODIGSNTE]+$/.test(text)) continue;
+          expect(font.widthOfTextAtSize(text, 11)).toBeLessThanOrEqual(page.getWidth() - 116);
+          reconstructed += text;
+        }
+      }
+    }
+    expect(reconstructed).toBe(syntheticToken);
   });
 
   it('formata honorários sem converter Decimal em ponto flutuante', () => {

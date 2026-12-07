@@ -117,7 +117,7 @@ export async function inspectFinancialSecurity(database, record = () => {}) {
     `SELECT c.relname,c.relkind::text AS relkind,CASE WHEN c.relkind IN ('v','m') THEN pg_get_viewdef(c.oid,true) ELSE NULL END AS definition FROM pg_class c WHERE c.relnamespace='public'::regnamespace AND c.relkind IN ('v','m','f')`,
   );
   result.functions = await database.$queryRawUnsafe(
-    `SELECT p.proname,pg_get_functiondef(p.oid) AS definition,p.proconfig::text,p.proowner::regrole::text AS owner,p.prosecdef,p.prorettype::regtype::text AS returns,p.proacl::text,has_function_privilege('authenticated',p.oid,'EXECUTE') AS authenticated_execute FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind='f' ORDER BY p.proname`,
+    `SELECT p.proname,pg_get_functiondef(p.oid) AS definition,p.proconfig::text,p.proowner::regrole::text AS owner,p.prosecdef,p.prorettype::regtype::text AS returns,p.proacl::text,p.pronargs AS argument_count,has_function_privilege('authenticated',p.oid,'EXECUTE') AS authenticated_execute,has_function_privilege('anon',p.oid,'EXECUTE') AS anon_execute FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind='f' ORDER BY p.proname`,
   );
   const allowedDefiners = [
     'handle_auth_user_profile',
@@ -127,12 +127,28 @@ export async function inspectFinancialSecurity(database, record = () => {}) {
     'can_access_client_resource',
     'can_download_storage_object',
     'is_financial_storage_object',
+    'livio_current_session_membership_ids',
   ];
   assert.ok(
     result.functions
       .filter((f) => f.prosecdef && f.authenticated_execute && f.returns !== 'trigger')
       .every((f) => allowedDefiners.includes(f.proname)),
     'Unreviewed executable SECURITY DEFINER',
+  );
+  const currentMemberships = result.functions.find(
+    (entry) => entry.proname === 'livio_current_session_membership_ids',
+  );
+  assert.ok(currentMemberships?.authenticated_execute && !currentMemberships.anon_execute);
+  assert.equal(currentMemberships.argument_count, 0);
+  assert.match(currentMemberships.definition, /auth\.uid\(\)/);
+  assert.match(currentMemberships.definition, /auth\.jwt\(\)\s*->>\s*'session_id'/);
+  const explicitMemberships = result.functions.find(
+    (entry) => entry.proname === 'livio_authorized_session_memberships',
+  );
+  assert.ok(
+    explicitMemberships &&
+      !explicitMemberships.authenticated_execute &&
+      !explicitMemberships.anon_execute,
   );
   assert.equal(result.views.length, 0, 'New public view requires explicit write-path review');
   record(result);

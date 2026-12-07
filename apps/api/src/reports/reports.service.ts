@@ -21,21 +21,21 @@ export class ReportsService {
   async received(actor: AuthenticatedActor, range: ReportRange) {
     const unit = Prisma.raw(`'${range.groupBy}'`);
     const rows = await this.prisma.$queryRaw<Row[]>(Prisma.sql`
-      SELECT date_trunc(${unit}, paid_at)::date AS period,
+      SELECT date_trunc(${unit}, paid_at)::date AS period, currency,
              SUM(amount)::numeric(19,4) AS amount,
              COUNT(*)::int AS payments
       FROM payments
       WHERE organization_id = ${actor.organizationId}::uuid
         AND status = 'CONFIRMED'
         AND paid_at >= ${range.from} AND paid_at < ${range.to}
-      GROUP BY 1 ORDER BY 1`);
+      GROUP BY 1, currency ORDER BY 1, currency`);
     return { basis: 'recebimento/caixa', rows: this.normalize(rows) };
   }
 
   async overdue(actor: AuthenticatedActor) {
     const rows = await this.prisma.$queryRaw<Row[]>(Prisma.sql`
       ${this.balancesCte(actor.organizationId)}
-      SELECT b.installment_id, b.receivable_id, b.client_id, c.display_name AS client,
+      SELECT b.installment_id, b.receivable_id, b.client_id, c.display_name AS client, b.currency,
              b.due_date, b.balance::numeric(19,4) AS balance,
              (CURRENT_DATE - b.due_date)::int AS days_overdue
       FROM balances b JOIN clients c ON c.id = b.client_id
@@ -53,12 +53,12 @@ export class ReportsService {
           WHEN CURRENT_DATE - due_date <= 60 THEN '31-60'
           WHEN CURRENT_DATE - due_date <= 90 THEN '61-90'
           ELSE '90+'
-        END AS bucket,
+        END AS bucket, currency,
         SUM(balance)::numeric(19,4) AS balance,
         COUNT(*)::int AS installments
       FROM balances
       WHERE due_date < CURRENT_DATE AND balance > 0 AND status NOT IN ('CANCELLED', 'RENEGOTIATED')
-      GROUP BY 1 ORDER BY MIN(CURRENT_DATE - due_date)`);
+      GROUP BY 1, currency ORDER BY MIN(CURRENT_DATE - due_date), currency`);
     return { basis: 'vencimento', rows: this.normalize(rows) };
   }
 
@@ -201,7 +201,7 @@ export class ReportsService {
   async partialPayments(actor: AuthenticatedActor) {
     const rows = await this.prisma.$queryRaw<Row[]>(Prisma.sql`
       ${this.balancesCte(actor.organizationId)}
-      SELECT installment_id, receivable_id, client_id, due_date,
+      SELECT installment_id, receivable_id, client_id, due_date, currency,
              paid::numeric(19,4) AS paid_amount, balance::numeric(19,4) AS remaining_amount
       FROM balances WHERE paid > 0 AND balance > 0 AND status NOT IN ('CANCELLED', 'RENEGOTIATED')
       ORDER BY due_date`);
@@ -209,8 +209,17 @@ export class ReportsService {
   }
 
   async activeContracts(actor: AuthenticatedActor) {
+    const date = new Date();
+    date.setUTCHours(0, 0, 0, 0);
     const rows = await this.prisma.contract.findMany({
-      where: { organizationId: actor.organizationId, status: 'ACTIVE' },
+      where: {
+        organizationId: actor.organizationId,
+        status: 'ACTIVE',
+        AND: [
+          { OR: [{ startsAt: null }, { startsAt: { lte: date } }] },
+          { OR: [{ endsAt: null }, { endsAt: { gte: date } }] },
+        ],
+      },
       select: {
         id: true,
         number: true,
@@ -230,7 +239,7 @@ export class ReportsService {
 
   async revenueByLawyer(actor: AuthenticatedActor) {
     const rows = await this.prisma.$queryRaw<Row[]>(Prisma.sql`
-      SELECT m.responsible_lawyer_id AS lawyer_id, u.full_name AS lawyer,
+      SELECT m.responsible_lawyer_id AS lawyer_id, u.full_name AS lawyer, p.currency,
              SUM(pa.amount)::numeric(19,4) AS received_amount
       FROM payment_allocations pa
       JOIN payments p ON p.id = pa.payment_id AND p.status = 'CONFIRMED'
@@ -239,14 +248,14 @@ export class ReportsService {
       JOIN matters m ON m.id = r.matter_id
       LEFT JOIN users u ON u.id = m.responsible_lawyer_id
       WHERE pa.organization_id = ${actor.organizationId}::uuid AND pa.reversed_at IS NULL
-      GROUP BY 1, 2 ORDER BY received_amount DESC`);
+      GROUP BY 1, 2, p.currency ORDER BY received_amount DESC, p.currency`);
     return { basis: 'caixa_alocado', rows: this.normalize(rows) };
   }
 
   async revenueByService(actor: AuthenticatedActor) {
     const rows = await this.prisma.$queryRaw<Row[]>(Prisma.sql`
       SELECT COALESCE(c.service_code, 'sem-codigo') AS service_code,
-             COALESCE(c.service_name, 'Sem serviço') AS service,
+             COALESCE(c.service_name, 'Sem serviço') AS service, p.currency,
              SUM(pa.amount)::numeric(19,4) AS received_amount
       FROM payment_allocations pa
       JOIN payments p ON p.id = pa.payment_id AND p.status = 'CONFIRMED'
@@ -254,26 +263,26 @@ export class ReportsService {
       JOIN receivables r ON r.id = i.receivable_id
       LEFT JOIN contracts c ON c.id = r.contract_id
       WHERE pa.organization_id = ${actor.organizationId}::uuid AND pa.reversed_at IS NULL
-      GROUP BY 1, 2 ORDER BY received_amount DESC`);
+      GROUP BY 1, 2, p.currency ORDER BY received_amount DESC, p.currency`);
     return { basis: 'caixa_alocado', rows: this.normalize(rows) };
   }
 
   async delinquentClients(actor: AuthenticatedActor) {
     const rows = await this.prisma.$queryRaw<Row[]>(Prisma.sql`
       ${this.balancesCte(actor.organizationId)}
-      SELECT client_id, c.display_name AS client,
+      SELECT client_id, c.display_name AS client, b.currency,
              SUM(balance)::numeric(19,4) AS overdue_balance,
              COUNT(*)::int AS overdue_installments,
              MIN(due_date) AS oldest_due_date
       FROM balances b JOIN clients c ON c.id = b.client_id
       WHERE due_date < CURRENT_DATE AND balance > 0 AND b.status NOT IN ('CANCELLED', 'RENEGOTIATED')
-      GROUP BY client_id, c.display_name ORDER BY overdue_balance DESC`);
+      GROUP BY client_id, c.display_name, b.currency ORDER BY overdue_balance DESC, b.currency`);
     return { basis: 'vencimento', rows: this.normalize(rows) };
   }
 
   async reconciliation(actor: AuthenticatedActor) {
     const rows = await this.prisma.$queryRaw<Row[]>(Prisma.sql`
-      SELECT p.id AS payment_id, p.reference, p.amount::numeric(19,4) AS payment_amount,
+      SELECT p.id AS payment_id, p.reference, p.currency, p.amount::numeric(19,4) AS payment_amount,
              COALESCE(SUM(pa.amount) FILTER (WHERE pa.reversed_at IS NULL), 0)::numeric(19,4) AS allocated_amount,
              (p.amount - COALESCE(SUM(pa.amount) FILTER (WHERE pa.reversed_at IS NULL), 0))::numeric(19,4) AS unapplied_amount,
              p.status
@@ -318,13 +327,13 @@ export class ReportsService {
     const dateColumn = Prisma.raw(column);
     const rows = await this.prisma.$queryRaw<Row[]>(Prisma.sql`
       ${this.balancesCte(organizationId)}
-      SELECT date_trunc(${unit}, ${dateColumn})::date AS period,
+      SELECT date_trunc(${unit}, ${dateColumn})::date AS period, currency,
              SUM(balance)::numeric(19,4) AS amount,
              COUNT(*)::int AS installments
       FROM balances
       WHERE ${dateColumn} >= ${range.from}::date AND ${dateColumn} < ${range.to}::date
         AND status NOT IN ('CANCELLED', 'RENEGOTIATED')
-      GROUP BY 1 ORDER BY 1`);
+      GROUP BY 1, currency ORDER BY 1, currency`);
     return { basis, rows: this.normalize(rows) };
   }
 
@@ -358,7 +367,9 @@ export class ReportsService {
       Object.fromEntries(
         Object.entries(row).map(([key, value]) => [
           key,
-          Prisma.Decimal.isDecimal(value) ? value.toFixed(2) : value,
+          Prisma.Decimal.isDecimal(value)
+            ? value.toFixed(Math.max(2, value.decimalPlaces()))
+            : value,
         ]),
       ),
     );

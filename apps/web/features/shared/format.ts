@@ -1,3 +1,5 @@
+/// <reference lib="es2023.intl" />
+
 export const formatDate = (value?: string) =>
   value
     ? new Intl.DateTimeFormat('pt-BR', {
@@ -8,7 +10,9 @@ export const formatDate = (value?: string) =>
 
 export const formatMoney = (value?: string, code = 'BRL') =>
   value
-    ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: code }).format(Number(value))
+    ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: code }).format(
+        value as Intl.StringNumericLiteral,
+      )
     : '—';
 
 export function decimalToCents(value: string): bigint {
