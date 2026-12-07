@@ -1,5 +1,11 @@
 # Contexto do projeto Lívio
 
+## 7 de dezembro de 2026 · Publicação Vercel, ícones SVG do menu e Mini Tour guiado
+
+API (`controle-livio`, `dpl_6UULtqKPsfsTg6imFj2PHCx3HNMM`) e Web (`controle-livio-web`, `dpl_275xMpyuuD6Ws14AMJXMJPzZTaP1`) foram publicadas e promovidas em produção na Vercel após alinhar `SUPABASE_ENVIRONMENT=production` no escopo Production da API. Probes públicos confirmaram `/v1/health/live` 200, `/v1/health/ready` 200, `/v1/clients` 401 sem token, CORS 204 e Web 200. O Cron `livio-notifications` no Supabase executa a cada minuto contra a nova API com HTTP 200, e o login real de Secretaria em produção confirmou acessos liberados (200) e bloqueios financeiros/administrativos (403).
+
+As siglas de duas letras da barra lateral foram substituídas por ícones vetoriais SVG próprios (`apps/web/features/app/nav-icons.tsx`), e foi adicionado um Mini Tour guiado interativo (`apps/web/features/app/product-tour.tsx`, carregado via `next/dynamic`) adaptado às permissões do perfil, com abertura real de cada módulo, índice livre de tópicos, atalho `Escape`, persistência por usuário e acessibilidade WCAG 2.1 AA em `360px` e `1440px`. `OrganizationPicker` e `GlobalSearch` passaram a carregamento dinâmico para manter o JavaScript inicial em `259.378 bytes gzip` (limite `260.000`). Passaram Prettier dirigido, `lint`, `typecheck`, `108/108` Vitest web, `build:web`, `perf:bundle` e `10/10` cenários Playwright (incluindo `product-tour.e2e.ts` com 0 violações Axe).
+
 ## 7 de dezembro de 2026 · Consolidação do checkout principal, build integral e suíte E2E
 
 O checkout principal `controle-livio` estava defasado em 72 arquivos em relação à candidata congelada `b88b025dab20f14a00f2750b8b831e70a05c1cea` (3 arquivos ausentes e 69 desatualizados, incluindo correções de push multi-tenant 409, RLS do portal, dashboard multimoeda, filtros de tarefas, estados de erro/vazio e acessibilidade do menu móvel). O checkout foi sincronizado com os 72 arquivos da tree `b88b025d`, preservando documentação/empacotamento (`.gitignore`, `.vercelignore`, `PROJECT_CONTEXT.md`, `README.md`, `docs/README.md`, `docs/RELEASE_CANDIDATE.md`) e a remoção de dependências/argumentos ociosos (`receipt.service.ts`, `receipt.service.test.ts`, `real-browser.integrated.e2e.ts`).

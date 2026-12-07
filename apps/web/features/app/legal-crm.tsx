@@ -17,10 +17,17 @@ import {
 } from '../../lib/api';
 import { PRODUCT_TITLE } from '../../lib/product-brand';
 import { createSupabaseBrowserClient } from '../../lib/supabase/client';
-import { GlobalSearch } from '../search/global-search';
 import { Loading, Notice, Title } from '../shared/crm-ui';
-import { OrganizationPicker, type OrganizationChoice } from './organization-picker';
+import { NavIcon } from './nav-icons';
+import type { OrganizationChoice } from './organization-picker';
 
+const GlobalSearch = dynamic(() =>
+  import('../search/global-search').then((module) => module.GlobalSearch),
+);
+const OrganizationPicker = dynamic(() =>
+  import('./organization-picker').then((module) => module.OrganizationPicker),
+);
+const ProductTour = dynamic(() => import('./product-tour').then((module) => module.ProductTour));
 const TeamManagement = dynamic(() =>
   import('../admin/team-management').then((module) => module.TeamManagement),
 );
@@ -70,7 +77,7 @@ type Session = {
   };
   organization: { id: string; name?: string; slug?: string };
 };
-type NavItem = readonly [id: string, name: string, icon: string];
+type NavItem = readonly [id: string, name: string];
 type NavGroup = { label: string; items: readonly NavItem[] };
 
 const navPermissions: Readonly<Record<string, string>> = {
@@ -96,37 +103,37 @@ const navGroups: readonly NavGroup[] = [
   {
     label: 'Principal',
     items: [
-      ['portal', 'Minha área', 'MA'],
-      ['dashboard', 'Visão geral', 'VG'],
-      ['clients', 'Clientes', 'CL'],
-      ['matters', 'Processos', 'PR'],
+      ['portal', 'Minha área'],
+      ['dashboard', 'Visão geral'],
+      ['clients', 'Clientes'],
+      ['matters', 'Processos'],
     ],
   },
   {
     label: 'Operação',
     items: [
-      ['legal', 'CRM jurídico e comercial', 'CJ'],
-      ['collection', 'Cobrança', 'CO'],
-      ['documents', 'Documentos', 'DO'],
-      ['tasks', 'Tarefas', 'TA'],
-      ['calendar', 'Agenda', 'AG'],
-      ['notifications', 'Notificações', 'NO'],
+      ['legal', 'CRM jurídico e comercial'],
+      ['collection', 'Cobrança'],
+      ['documents', 'Documentos'],
+      ['tasks', 'Tarefas'],
+      ['calendar', 'Agenda'],
+      ['notifications', 'Notificações'],
     ],
   },
   {
     label: 'Financeiro',
     items: [
-      ['contracts', 'Contratos', 'CT'],
-      ['finance', 'Recebíveis', 'RE'],
-      ['reports', 'Relatórios', 'RL'],
+      ['contracts', 'Contratos'],
+      ['finance', 'Recebíveis'],
+      ['reports', 'Relatórios'],
     ],
   },
   {
     label: 'Administração',
     items: [
-      ['admin', 'Usuários e permissões', 'US'],
-      ['pipelines', 'Pipelines', 'PI'],
-      ['audit', 'Atividades', 'AT'],
+      ['admin', 'Usuários e permissões'],
+      ['pipelines', 'Pipelines'],
+      ['audit', 'Atividades'],
     ],
   },
 ] as const;
@@ -141,6 +148,15 @@ function canAccessModule(session: Session, id: string) {
   );
 }
 
+function isTourCompleted(userId: string) {
+  try {
+    const raw = window.localStorage.getItem(`livio.tour.v1.${userId}`);
+    return Boolean(raw && (JSON.parse(raw) as { completed?: boolean }).completed);
+  } catch {
+    return false;
+  }
+}
+
 export function LegalCrm() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [organizations, setOrganizations] = useState<OrganizationChoice[]>([]);
@@ -150,9 +166,12 @@ export function LegalCrm() {
   const [selectedMatterId, setSelectedMatterId] = useState<string>();
   const [error, setError] = useState<ApiError>();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourDone, setTourDone] = useState(true);
   const lastLoggedModule = useRef<string | undefined>(undefined);
   const lastViewedClient = useRef<string | undefined>(undefined);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const tourButtonRef = useRef<HTMLButtonElement>(null);
   const loadSession = useCallback(async (signedIn = false): Promise<ApiError | undefined> => {
     setError(undefined);
     try {
@@ -267,10 +286,21 @@ export function LegalCrm() {
       document.body.style.overflow = previousBodyOverflow;
     };
   }, [menuOpen]);
-  const openModule = (id: string) => {
+  useEffect(() => {
+    if (!session?.user.id) {
+      setTourOpen(false);
+      return;
+    }
+    setTourDone(isTourCompleted(session.user.id));
+  }, [session?.user.id]);
+  const openModule = useCallback((id: string) => {
     if (id !== 'matters') setSelectedMatterId(undefined);
     setActive(id);
-  };
+  }, []);
+  const closeTour = useCallback(() => {
+    setTourOpen(false);
+    tourButtonRef.current?.focus();
+  }, []);
   const logout = async () => {
     try {
       await resetApiSession();
@@ -278,6 +308,7 @@ export function LegalCrm() {
       setNeedsOrganization(false);
       setOrganizations([]);
       setSelectedClientId(undefined);
+      setTourOpen(false);
       openModule('dashboard');
       setMenuOpen(false);
       setSession(null);
@@ -310,6 +341,7 @@ export function LegalCrm() {
   const visibleGroups = navGroups
     .map((group) => ({ ...group, items: group.items.filter(([id]) => canOpen(id)) }))
     .filter((group) => group.items.length);
+  const visibleModules = visibleGroups.flatMap((group) => group.items.map(([id]) => id));
   const safeActive = activeNavigation?.[0] ?? 'notifications';
   return (
     <div className="crm-shell">
@@ -319,7 +351,7 @@ export function LegalCrm() {
           {visibleGroups.map((group) => (
             <div className="nav-group" key={group.label}>
               <p>{group.label}</p>
-              {group.items.map(([id, name, icon]) => (
+              {group.items.map(([id, name]) => (
                 <button
                   key={id}
                   className={safeActive === id ? 'nav-active' : ''}
@@ -329,7 +361,9 @@ export function LegalCrm() {
                     setMenuOpen(false);
                   }}
                 >
-                  <span aria-hidden="true">{icon}</span>
+                  <span className="nav-icon" aria-hidden="true">
+                    <NavIcon id={id} />
+                  </span>
                   {name}
                 </button>
               ))}
@@ -337,6 +371,22 @@ export function LegalCrm() {
           ))}
         </nav>
         <div className="sidebar-install">
+          <button
+            ref={tourButtonRef}
+            type="button"
+            className="sidebar-tour__button"
+            aria-expanded={tourOpen}
+            onClick={() => {
+              setTourOpen((current) => !current);
+              setMenuOpen(false);
+            }}
+          >
+            <span className="sidebar-tour__lead">
+              <NavIcon id="tour" />
+              Tour guiado
+            </span>
+            {!tourDone && <span className="sidebar-tour__pill">Novo</span>}
+          </button>
           <InstallAppButton className="sidebar-install__button" />
         </div>
         <div className="account">
@@ -424,6 +474,15 @@ export function LegalCrm() {
             openModule('clients');
           }}
         />
+        {tourOpen && (
+          <ProductTour
+            userId={session.user.id}
+            visibleModules={visibleModules}
+            onOpenModule={openModule}
+            onClose={closeTour}
+            onComplete={() => setTourDone(true)}
+          />
+        )}
       </main>
     </div>
   );
