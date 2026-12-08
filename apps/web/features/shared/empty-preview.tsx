@@ -1,3 +1,8 @@
+export type GuidePoint = {
+  label: string;
+  text: string;
+};
+
 type BoardVariant = 'LEGAL' | 'COMMERCIAL' | 'COLLECTION';
 
 type PreviewCard = {
@@ -22,6 +27,7 @@ const BOARD_EXAMPLES: Readonly<
     {
       headline: string;
       caption: string;
+      guide: readonly GuidePoint[];
       columns: readonly PreviewColumn[];
     }
   >
@@ -30,6 +36,20 @@ const BOARD_EXAMPLES: Readonly<
     headline: 'Como fica o quadro de Processos na prática',
     caption:
       'Cada processo aparece como um cartão na sua etapa atual, com prioridade, responsável, próxima ação e linha do tempo.',
+    guide: [
+      {
+        label: 'Para que serve',
+        text: 'Centralizar o andamento jurídico do escritório por fases, sem perder prazos nem histórico.',
+      },
+      {
+        label: 'Como usar',
+        text: 'Crie um fluxo jurídico, cadastre o processo e mova o cartão entre colunas conforme o caso avança.',
+      },
+      {
+        label: 'O que você acompanha',
+        text: 'Responsável, prioridade, linha do tempo do processo, documentos vinculados e resumo para o cliente.',
+      },
+    ],
     columns: [
       {
         name: 'Triagem',
@@ -82,6 +102,20 @@ const BOARD_EXAMPLES: Readonly<
     headline: 'Como fica o CRM jurídico e comercial na prática',
     caption:
       'Acompanhe novos contatos, propostas enviadas e converta oportunidades ganhas em processos jurídicos com 1 clique.',
+    guide: [
+      {
+        label: 'Para que serve',
+        text: 'Organizar interessados e propostas comerciais antes mesmo de virarem processo judicial ou contrato.',
+      },
+      {
+        label: 'Como usar',
+        text: 'Crie o funil comercial, registre cada lead como oportunidade e avance de contato até proposta aceita.',
+      },
+      {
+        label: 'Diferencial',
+        text: 'Quando o cliente fecha, converta o cartão direto para o quadro de Processos mantendo todo o histórico.',
+      },
+    ],
     columns: [
       {
         name: 'Novo contato',
@@ -134,6 +168,20 @@ const BOARD_EXAMPLES: Readonly<
     headline: 'Como fica o quadro de Cobrança na prática',
     caption:
       'Separe negociações de inadimplência do contencioso e acompanhe cada acordo junto com a ficha financeira do cliente.',
+    guide: [
+      {
+        label: 'Para que serve',
+        text: 'Controlar cobranças em atraso e acordos de pagamento separados dos processos judiciais.',
+      },
+      {
+        label: 'Como usar',
+        text: 'Crie o fluxo de cobrança e acompanhe cada cliente do primeiro contato até a confirmação do acordo.',
+      },
+      {
+        label: 'O que conecta',
+        text: 'Trabalha junto com Recebíveis e a ficha do cliente, onde há cobrança rápida pelo WhatsApp.',
+      },
+    ],
     columns: [
       {
         name: 'Contato inicial',
@@ -184,14 +232,28 @@ const BOARD_EXAMPLES: Readonly<
   },
 };
 
+function PreviewGuide({ guide }: { guide?: readonly GuidePoint[] }) {
+  if (!guide?.length) return null;
+  return (
+    <dl className="example-preview__guide">
+      {guide.map((point) => (
+        <div key={point.label}>
+          <dt>{point.label}</dt>
+          <dd>{point.text}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function BoardExamplePreview({ variant }: { variant: BoardVariant }) {
   const example = BOARD_EXAMPLES[variant];
   return (
     <section className="example-preview" aria-label={`Exemplo ilustrativo: ${example.headline}`}>
       <div className="example-preview__header">
         <div>
-          <span className="example-preview__pill">Exemplo visual</span>
-          <h2>{example.headline}</h2>
+          <span className="example-preview__pill">Guia + exemplo visual</span>
+          <p className="example-preview__title">{example.headline}</p>
           <p>{example.caption}</p>
         </div>
         <small className="example-preview__hint">
@@ -199,6 +261,7 @@ export function BoardExamplePreview({ variant }: { variant: BoardVariant }) {
           registro real.
         </small>
       </div>
+      <PreviewGuide guide={example.guide} />
       <div className="example-preview__board" aria-hidden="true">
         {example.columns.map((column) => (
           <div className="column example-preview__column" key={column.name}>
@@ -237,24 +300,27 @@ export type PreviewItem = {
 export function ListExamplePreview({
   headline,
   caption,
+  guide,
   items,
 }: {
   headline: string;
   caption: string;
+  guide?: readonly GuidePoint[];
   items: readonly PreviewItem[];
 }) {
   return (
     <section className="example-preview" aria-label={`Exemplo ilustrativo: ${headline}`}>
       <div className="example-preview__header">
         <div>
-          <span className="example-preview__pill">Exemplo visual</span>
-          <h2>{headline}</h2>
+          <span className="example-preview__pill">Guia + exemplo visual</span>
+          <p className="example-preview__title">{headline}</p>
           <p>{caption}</p>
         </div>
         <small className="example-preview__hint">
           Apenas demonstração — desaparece assim que você cadastrar o primeiro item real.
         </small>
       </div>
+      <PreviewGuide guide={guide} />
       <div className="example-preview__list" aria-hidden="true">
         {items.map((item) => (
           <article className="example-preview__row" key={item.title}>

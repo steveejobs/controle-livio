@@ -10,11 +10,26 @@ import {
 } from './contract-values';
 import { formatDate, formatMoney } from '../shared/format';
 import { ClientSelectField } from '../shared/client-select-field';
-import { ListExamplePreview, type PreviewItem } from '../shared/empty-preview';
+import { ListExamplePreview, type GuidePoint, type PreviewItem } from '../shared/empty-preview';
 import { LoadMore } from '../shared/load-more';
 import { usePaginatedData } from '../shared/use-paginated-data';
 import { ServiceSelection } from './service-selection';
 import { ContractHearings, type ContractHearingDraft } from './contract-hearings';
+
+const CONTRACT_GUIDE: readonly GuidePoint[] = [
+  {
+    label: 'Para que serve',
+    text: 'Formalizar acordos de honorários (fixo, por êxito ou misto), serviços incluídos, vigência e audiências previstas.',
+  },
+  {
+    label: 'Como usar',
+    text: 'Clique em “Novo contrato”, selecione o cliente, escolha o modelo de honorários e preencha valores e datas.',
+  },
+  {
+    label: 'Conexão financeira',
+    text: 'O contrato pode ser vinculado direto às cobranças em Recebíveis e entra automaticamente nos Relatórios.',
+  },
+];
 
 const CONTRACT_EXAMPLES: readonly PreviewItem[] = [
   {
@@ -282,6 +297,7 @@ export function Contracts({ permissions }: { permissions: readonly string[] }) {
           <ListExamplePreview
             headline="Como ficam os Contratos na prática"
             caption="Cadastre honorários fixos, por êxito ou mistos com geração de parcelas em Recebíveis."
+            guide={CONTRACT_GUIDE}
             items={CONTRACT_EXAMPLES}
           />
         </>

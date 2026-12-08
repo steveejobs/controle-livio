@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { ApiError, downloadApiFile } from '../../lib/api';
+import { ListExamplePreview, type GuidePoint, type PreviewItem } from '../shared/empty-preview';
 import { formatMoney } from '../shared/format';
 import { useApiData } from '../shared/use-api-data';
 
@@ -15,6 +16,42 @@ const rangedReports = new Set([
 ]);
 const initialFrom = `${new Date().getFullYear()}-01-01`;
 const initialTo = `${new Date().getFullYear() + 1}-01-01`;
+
+const REPORT_GUIDE: readonly GuidePoint[] = [
+  {
+    label: 'Para que serve',
+    text: 'Consolidar contas a receber, fluxo de caixa real x projetado, inadimplência e receita por advogado ou serviço.',
+  },
+  {
+    label: 'Como usar',
+    text: 'Escolha o relatório no seletor acima, ajuste o período e clique em “Exportar CSV” para abrir no Excel.',
+  },
+  {
+    label: 'De onde vêm os dados',
+    text: 'Tudo é calculado automaticamente a partir dos Contratos, Recebíveis, Pagamentos e Despesas cadastrados.',
+  },
+];
+
+const REPORT_EXAMPLES: readonly PreviewItem[] = [
+  {
+    eyebrow: 'Contas a receber por mês · BRL',
+    title: '2026-12 · Previsto R$ 18.500,00 · Recebido R$ 14.200,00',
+    meta: 'Em aberto: R$ 4.300,00 · 9 parcelas agrupadas por mês',
+    badge: '76,8% recebido',
+  },
+  {
+    eyebrow: 'Fluxo de caixa real e projetado',
+    title: 'Saldo líquido projetado · R$ 11.450,00',
+    meta: 'Entradas confirmadas menos despesas aprovadas e pagas no período',
+    badge: 'Positivo',
+  },
+  {
+    eyebrow: 'Clientes inadimplentes',
+    title: 'Exemplo · Carlos Mendes · 2 parcelas em atraso',
+    meta: 'Saldo vencido: R$ 1.800,00 · Pronto para exportação CSV',
+    badge: 'Em atraso',
+  },
+];
 
 function cell(value: unknown, key: string, currency?: string) {
   if (
@@ -129,7 +166,7 @@ export function ReportsCenter({
           <i />
           <i />
         </div>
-      ) : (
+      ) : data && data.rows.length > 0 ? (
         <div className="surface table-wrap" data-reveal>
           <table>
             <thead>
@@ -140,7 +177,7 @@ export function ReportsCenter({
               </tr>
             </thead>
             <tbody>
-              {data?.rows.map((row, index) => (
+              {data.rows.map((row, index) => (
                 <tr key={index}>
                   {headers.map((header) => (
                     <td key={header}>
@@ -155,14 +192,21 @@ export function ReportsCenter({
               ))}
             </tbody>
           </table>
-          {data && !data.rows.length && (
-            <div className="empty">
-              <strong>Sem dados no período</strong>
-              <span>Altere os filtros ou cadastre recebíveis.</span>
-            </div>
-          )}
         </div>
-      )}
+      ) : data ? (
+        <>
+          <div className="empty">
+            <strong>Sem dados no período</strong>
+            <span>Altere os filtros ou cadastre recebíveis.</span>
+          </div>
+          <ListExamplePreview
+            headline="Como ficam os Relatórios na prática"
+            caption="Compare previsto x recebido, acompanhe atrasos e exporte planilhas prontas para contabilidade."
+            guide={REPORT_GUIDE}
+            items={REPORT_EXAMPLES}
+          />
+        </>
+      ) : null}
     </section>
   );
 }

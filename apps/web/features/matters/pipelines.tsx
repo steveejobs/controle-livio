@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../lib/api';
-import { ListExamplePreview, type PreviewItem } from '../shared/empty-preview';
+import { ListExamplePreview, type GuidePoint, type PreviewItem } from '../shared/empty-preview';
 import { useApiData } from '../shared/use-api-data';
 
 type Stage = {
@@ -20,6 +20,21 @@ const pipelineKindLabels: Record<string, string> = {
   LEGAL: 'Jurídico',
   COLLECTION: 'Cobrança',
 };
+
+const PIPELINE_GUIDE: readonly GuidePoint[] = [
+  {
+    label: 'Para que serve',
+    text: 'Definir as colunas de trabalho que aparecem nos quadros de Processos, CRM comercial e Cobrança.',
+  },
+  {
+    label: 'Como usar',
+    text: 'Clique em “Criar fluxo jurídico padrão” para começar em 1 clique, ou em “Novo pipeline” para montar do zero.',
+  },
+  {
+    label: 'Personalização',
+    text: 'Depois de criado, você pode adicionar etapas, trocar cores, marcar etapas finais e ativar ou desativar fases.',
+  },
+];
 
 const PIPELINE_EXAMPLES: readonly PreviewItem[] = [
   {
@@ -308,6 +323,7 @@ export function Pipelines({ permissions }: { permissions: readonly string[] }) {
           <ListExamplePreview
             headline="Exemplos de fluxos que você pode configurar"
             caption="Cada fluxo organiza os cartões em colunas nas telas de Processos, CRM e Cobrança."
+            guide={PIPELINE_GUIDE}
             items={PIPELINE_EXAMPLES}
           />
         </>

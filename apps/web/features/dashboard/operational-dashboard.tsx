@@ -224,8 +224,9 @@ export function OperationalDashboard({
                   <div className="dashboard-empty-copy">
                     <strong>Nenhuma parcela {periodDescription}.</strong>
                     <span>
-                      Os valores serão exibidos nesta linha do tempo assim que houver parcelas
-                      cadastradas.
+                      Os indicadores acima e esta linha do tempo são preenchidos automaticamente
+                      conforme você cadastra clientes, processos, tarefas e parcelas em Recebíveis
+                      ou Contratos.
                     </span>
                     {allowedTargets.has('finance') && (
                       <button

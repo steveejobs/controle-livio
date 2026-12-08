@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../lib/api';
-import { ListExamplePreview, type PreviewItem } from '../shared/empty-preview';
+import { ListExamplePreview, type GuidePoint, type PreviewItem } from '../shared/empty-preview';
 import { useApiData } from '../shared/use-api-data';
 import {
   CalendarRecurrenceFields,
@@ -10,6 +10,21 @@ import {
   recurrenceLabel,
 } from './calendar-recurrence-fields';
 import { HearingReminderOptions } from './hearing-reminder-options';
+
+const CALENDAR_GUIDE: readonly GuidePoint[] = [
+  {
+    label: 'Para que serve',
+    text: 'Centralizar audiências, prazos jurídicos e reuniões do escritório em um único calendário no fuso local.',
+  },
+  {
+    label: 'Como usar',
+    text: 'Clique em “Novo compromisso” para agendar um evento único ou recorrente e filtre a lista por período.',
+  },
+  {
+    label: 'Controle de séries',
+    text: 'Em compromissos repetidos, você pode editar só uma data, alterar as próximas ou pausar toda a série.',
+  },
+];
 
 const CALENDAR_EXAMPLES: readonly PreviewItem[] = [
   {
@@ -411,6 +426,7 @@ export function Calendar({ permissions }: { permissions: readonly string[] }) {
             <ListExamplePreview
               headline="Como fica a Agenda na prática"
               caption="Audiências, prazos e reuniões recorrentes com avisos automáticos no fuso do escritório."
+              guide={CALENDAR_GUIDE}
               items={CALENDAR_EXAMPLES}
             />
           )}

@@ -4,6 +4,7 @@ import { Fragment, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../lib/api';
 import { addMonths, decimalToCents, formatDate, formatMoney, splitAmount } from '../shared/format';
 import { ClientSelectField } from '../shared/client-select-field';
+import { ListExamplePreview, type GuidePoint, type PreviewItem } from '../shared/empty-preview';
 import { LoadMore } from '../shared/load-more';
 import { useApiData } from '../shared/use-api-data';
 import { useNearViewport } from '../shared/use-near-viewport';
@@ -15,6 +16,90 @@ import {
   expenseSubmitSuccessMessage,
   type ExpenseApprovalPolicyView,
 } from './expense-workflow';
+
+const RECEIVABLE_GUIDE: readonly GuidePoint[] = [
+  {
+    label: 'Para que serve',
+    text: 'Controlar todas as cobranças e parcelas que o escritório tem a receber, com saldo exato em decimal.',
+  },
+  {
+    label: 'Como usar',
+    text: 'Preencha “Nova cobrança” no formulário acima (ou gere via Contratos) com entrada opcional e número de parcelas.',
+  },
+  {
+    label: 'Ajustes e acordos',
+    text: 'Em cada cobrança aberta, o Admin pode aplicar desconto, juros/multa ou renegociar o saldo mantendo histórico.',
+  },
+];
+
+const RECEIVABLE_EXAMPLES: readonly PreviewItem[] = [
+  {
+    eyebrow: 'Exemplo · HON-2026-001 · 3 parcelas mensais',
+    title: 'Exemplo · Maria Souza — Ação cível de cobrança',
+    meta: 'Total R$ 4.500,00 · Saldo em aberto: R$ 3.000,00 · Próximo vencimento: 15/01',
+    badge: 'Em aberto',
+  },
+  {
+    eyebrow: 'Exemplo · HON-2026-004 · Renegociável',
+    title: 'Exemplo · Carlos Mendes — Honorários parcelados',
+    meta: 'Total R$ 2.700,00 · 1 parcela vencida · Pode ajustar juros ou renegociar saldo',
+    badge: 'Vencido',
+  },
+];
+
+const PAYMENT_GUIDE: readonly GuidePoint[] = [
+  {
+    label: 'Para que serve',
+    text: 'Registrar entradas no caixa (PIX, boleto, cartão, transferência) vinculadas diretamente às parcelas do cliente.',
+  },
+  {
+    label: 'Como usar',
+    text: 'Troque para “Receber pagamento” no topo, escolha o cliente, selecione a parcela aberta e confirme o valor.',
+  },
+  {
+    label: 'Segurança contábil',
+    text: 'Pagamentos confirmados não são apagados: qualquer correção ou estorno gera registro auditável para o Admin.',
+  },
+];
+
+const PAYMENT_EXAMPLES: readonly PreviewItem[] = [
+  {
+    eyebrow: 'Exemplo · PIX-2026-019 · Baixa automática na parcela 1/3',
+    title: 'Exemplo · Maria Souza — R$ 1.500,00 via PIX',
+    meta: 'Comprovante anexado e verificado · Saldo da cobrança atualizado na hora',
+    badge: 'Confirmado',
+  },
+];
+
+const EXPENSE_GUIDE: readonly GuidePoint[] = [
+  {
+    label: 'Para que serve',
+    text: 'Controlar saídas do escritório e custas de processos, com vencimento, comprovantes e fluxo de aprovação.',
+  },
+  {
+    label: 'Como usar',
+    text: 'Clique em “Nova despesa” no topo, informe categoria, valor e vencimento; depois anexe o comprovante e registre o pagamento.',
+  },
+  {
+    label: 'Reembolso e política',
+    text: 'O Admin define se a aprovação é obrigatória. Marcar como reembolsável apenas sinaliza a despesa (não cria cobrança).',
+  },
+];
+
+const EXPENSE_EXAMPLES: readonly PreviewItem[] = [
+  {
+    eyebrow: 'Exemplo · Custas judiciais · Reembolsável',
+    title: 'Preparo recursal — Exemplo · PROC-2026-002',
+    meta: 'Valor: R$ 420,00 · Comprovante PDF anexado · Histórico completo de aprovação',
+    badge: 'Aprovada',
+  },
+  {
+    eyebrow: 'Exemplo · Operacional · Escritório',
+    title: 'Assinatura de software jurídico e certificação digital',
+    meta: 'Valor: R$ 290,00 · Quitação integral via PIX · Entra no Fluxo de caixa em Relatórios',
+    badge: 'Paga',
+  },
+];
 
 type Client = { id: string; displayName: string };
 type Installment = {
@@ -1147,184 +1232,205 @@ export function FinanceOperations({
               registros
             </span>
           </div>
-          <div className="surface table-wrap" role="region" aria-label="Recebíveis" tabIndex={0}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Cliente</th>
-                  <th>Referência</th>
-                  <th>Valor</th>
-                  <th>Parcelas</th>
-                  <th>Último vencimento</th>
-                  <th>Status</th>
-                  {canApproveReceivables && <th>Ações</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {receivables.data?.items.map((item) => (
-                  <tr key={item.id}>
-                    <td>{item.client.displayName}</td>
-                    <td>
-                      <strong>{item.reference}</strong>
-                      <small>{item.description}</small>
-                    </td>
-                    <td>
-                      {formatMoney(item.originalAmount, item.currency)}
-                      <small>
-                        Saldo em aberto: {formatMoney(receivableBalance(item), item.currency)}
-                      </small>
-                    </td>
-                    <td>{item.installments.length}</td>
-                    <td>{formatDate(item.dueDate)}</td>
-                    <td>
-                      <span className="badge">{item.status}</span>
-                    </td>
-                    {canApproveReceivables && (
+          {receivables.data && receivables.data.items.length === 0 ? (
+            <div role="region" aria-label="Recebíveis">
+              <div className="surface empty">
+                <strong>Nenhum recebível cadastrado</strong>
+                <span>Use “Nova cobrança” acima ou gere parcelas a partir de um contrato.</span>
+              </div>
+              <ListExamplePreview
+                headline="Como ficam os Recebíveis na prática"
+                caption="Acompanhe cada cobrança, saldo em aberto, vencimentos, descontos/juros e renegociações em um só lugar."
+                guide={RECEIVABLE_GUIDE}
+                items={RECEIVABLE_EXAMPLES}
+              />
+            </div>
+          ) : (
+            <div className="surface table-wrap" role="region" aria-label="Recebíveis" tabIndex={0}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Cliente</th>
+                    <th>Referência</th>
+                    <th>Valor</th>
+                    <th>Parcelas</th>
+                    <th>Último vencimento</th>
+                    <th>Status</th>
+                    {canApproveReceivables && <th>Ações</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {receivables.data?.items.map((item) => (
+                    <tr key={item.id}>
+                      <td>{item.client.displayName}</td>
                       <td>
-                        {['OPEN', 'PARTIALLY_PAID', 'OVERDUE'].includes(item.status) && (
-                          <button
-                            className="table-action"
-                            disabled={busy}
-                            aria-expanded={renegotiating === item.id}
-                            onClick={() => {
-                              setAdjusting(undefined);
-                              setRenegotiationCount(1);
-                              setRenegotiating(renegotiating === item.id ? undefined : item.id);
-                            }}
-                          >
-                            Renegociar saldo
-                          </button>
-                        )}
-                        {renegotiating === item.id && (
-                          <form
-                            aria-label={`Renegociar ${item.reference}`}
-                            className="stack-form compact-form"
-                            onSubmit={(event) => renegotiateReceivable(event, item)}
-                          >
-                            <p className="section-note">
-                              As novas parcelas devem totalizar o saldo em aberto na moeda da
-                              cobrança.
-                            </p>
-                            <label>
-                              Nova referência
-                              <input required name="reference" maxLength={80} />
-                            </label>
-                            <label>
-                              Descrição da nova cobrança
-                              <input required name="description" minLength={2} maxLength={500} />
-                            </label>
-                            <label>
-                              Motivo da renegociação
-                              <textarea required name="reason" minLength={3} maxLength={500} />
-                            </label>
-                            <label>
-                              Data de emissão
-                              <input required type="date" name="issueDate" defaultValue={today()} />
-                            </label>
-                            <label>
-                              Quantidade de parcelas
-                              <input
-                                type="number"
-                                min={1}
-                                max={240}
-                                step={1}
-                                required
-                                defaultValue={1}
-                                onChange={(event) => {
-                                  const count = event.target.valueAsNumber;
-                                  if (Number.isInteger(count) && count >= 1 && count <= 240)
-                                    setRenegotiationCount(count);
-                                }}
-                              />
-                            </label>
-                            {Array.from({ length: renegotiationCount }, (_, index) => (
-                              <fieldset key={index} className="stack-form">
-                                <legend>Parcela {index + 1}</legend>
-                                <label>
-                                  Valor
-                                  <input
-                                    required
-                                    name="amount"
-                                    inputMode="decimal"
-                                    pattern="[0-9]{1,15}([.,][0-9]{1,4})?"
-                                    defaultValue={index === 0 ? receivableBalance(item) : ''}
-                                  />
-                                </label>
-                                <label>
-                                  Vencimento
-                                  <input required type="date" name="dueDate" />
-                                </label>
-                              </fieldset>
-                            ))}
-                            <button className="secondary" disabled={busy}>
-                              Confirmar renegociação
-                            </button>
-                          </form>
-                        )}
-                        {item.installments
-                          .filter(
-                            (part) => !['PAID', 'CANCELLED', 'RENEGOTIATED'].includes(part.status),
-                          )
-                          .map((part) => (
+                        <strong>{item.reference}</strong>
+                        <small>{item.description}</small>
+                      </td>
+                      <td>
+                        {formatMoney(item.originalAmount, item.currency)}
+                        <small>
+                          Saldo em aberto: {formatMoney(receivableBalance(item), item.currency)}
+                        </small>
+                      </td>
+                      <td>{item.installments.length}</td>
+                      <td>{formatDate(item.dueDate)}</td>
+                      <td>
+                        <span className="badge">{item.status}</span>
+                      </td>
+                      {canApproveReceivables && (
+                        <td>
+                          {['OPEN', 'PARTIALLY_PAID', 'OVERDUE'].includes(item.status) && (
                             <button
                               className="table-action"
-                              key={part.id}
+                              disabled={busy}
+                              aria-expanded={renegotiating === item.id}
                               onClick={() => {
-                                setRenegotiating(undefined);
-                                setAdjusting(adjusting === part.id ? undefined : part.id);
+                                setAdjusting(undefined);
+                                setRenegotiationCount(1);
+                                setRenegotiating(renegotiating === item.id ? undefined : item.id);
                               }}
                             >
-                              Ajustar parcela {part.sequence}
+                              Renegociar saldo
                             </button>
-                          ))}
-                        {item.installments.map(
-                          (part) =>
-                            adjusting === part.id && (
-                              <form
-                                className="stack-form compact-form"
-                                key={`form-${part.id}`}
-                                onSubmit={(event) => addAdjustment(event, part.id)}
+                          )}
+                          {renegotiating === item.id && (
+                            <form
+                              aria-label={`Renegociar ${item.reference}`}
+                              className="stack-form compact-form"
+                              onSubmit={(event) => renegotiateReceivable(event, item)}
+                            >
+                              <p className="section-note">
+                                As novas parcelas devem totalizar o saldo em aberto na moeda da
+                                cobrança.
+                              </p>
+                              <label>
+                                Nova referência
+                                <input required name="reference" maxLength={80} />
+                              </label>
+                              <label>
+                                Descrição da nova cobrança
+                                <input required name="description" minLength={2} maxLength={500} />
+                              </label>
+                              <label>
+                                Motivo da renegociação
+                                <textarea required name="reason" minLength={3} maxLength={500} />
+                              </label>
+                              <label>
+                                Data de emissão
+                                <input
+                                  required
+                                  type="date"
+                                  name="issueDate"
+                                  defaultValue={today()}
+                                />
+                              </label>
+                              <label>
+                                Quantidade de parcelas
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={240}
+                                  step={1}
+                                  required
+                                  defaultValue={1}
+                                  onChange={(event) => {
+                                    const count = event.target.valueAsNumber;
+                                    if (Number.isInteger(count) && count >= 1 && count <= 240)
+                                      setRenegotiationCount(count);
+                                  }}
+                                />
+                              </label>
+                              {Array.from({ length: renegotiationCount }, (_, index) => (
+                                <fieldset key={index} className="stack-form">
+                                  <legend>Parcela {index + 1}</legend>
+                                  <label>
+                                    Valor
+                                    <input
+                                      required
+                                      name="amount"
+                                      inputMode="decimal"
+                                      pattern="[0-9]{1,15}([.,][0-9]{1,4})?"
+                                      defaultValue={index === 0 ? receivableBalance(item) : ''}
+                                    />
+                                  </label>
+                                  <label>
+                                    Vencimento
+                                    <input required type="date" name="dueDate" />
+                                  </label>
+                                </fieldset>
+                              ))}
+                              <button className="secondary" disabled={busy}>
+                                Confirmar renegociação
+                              </button>
+                            </form>
+                          )}
+                          {item.installments
+                            .filter(
+                              (part) =>
+                                !['PAID', 'CANCELLED', 'RENEGOTIATED'].includes(part.status),
+                            )
+                            .map((part) => (
+                              <button
+                                className="table-action"
+                                key={part.id}
+                                onClick={() => {
+                                  setRenegotiating(undefined);
+                                  setAdjusting(adjusting === part.id ? undefined : part.id);
+                                }}
                               >
-                                <label>
-                                  Tipo
-                                  <select name="kind" defaultValue="DISCOUNT">
-                                    <option value="DISCOUNT">Desconto</option>
-                                    <option value="INTEREST">Juros</option>
-                                    <option value="PENALTY">Multa</option>
-                                    <option value="CORRECTION">Correção</option>
-                                    <option value="OTHER">Outro</option>
-                                  </select>
-                                </label>
-                                <label>
-                                  Valor
-                                  <input required name="amount" inputMode="decimal" />
-                                </label>
-                                <label>
-                                  Motivo
-                                  <input required minLength={3} name="reason" />
-                                </label>
-                                <label>
-                                  Data
-                                  <input
-                                    required
-                                    type="date"
-                                    name="effectiveAt"
-                                    defaultValue={today()}
-                                  />
-                                </label>
-                                <button className="secondary" disabled={busy}>
-                                  Aplicar
-                                </button>
-                              </form>
-                            ),
-                        )}
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                                Ajustar parcela {part.sequence}
+                              </button>
+                            ))}
+                          {item.installments.map(
+                            (part) =>
+                              adjusting === part.id && (
+                                <form
+                                  className="stack-form compact-form"
+                                  key={`form-${part.id}`}
+                                  onSubmit={(event) => addAdjustment(event, part.id)}
+                                >
+                                  <label>
+                                    Tipo
+                                    <select name="kind" defaultValue="DISCOUNT">
+                                      <option value="DISCOUNT">Desconto</option>
+                                      <option value="INTEREST">Juros</option>
+                                      <option value="PENALTY">Multa</option>
+                                      <option value="CORRECTION">Correção</option>
+                                      <option value="OTHER">Outro</option>
+                                    </select>
+                                  </label>
+                                  <label>
+                                    Valor
+                                    <input required name="amount" inputMode="decimal" />
+                                  </label>
+                                  <label>
+                                    Motivo
+                                    <input required minLength={3} name="reason" />
+                                  </label>
+                                  <label>
+                                    Data
+                                    <input
+                                      required
+                                      type="date"
+                                      name="effectiveAt"
+                                      defaultValue={today()}
+                                    />
+                                  </label>
+                                  <button className="secondary" disabled={busy}>
+                                    Aplicar
+                                  </button>
+                                </form>
+                              ),
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           {receivables.error && !receivables.data && (
             <div className="notice notice-error" role="alert">
               {receivables.error.message}{' '}
@@ -1396,198 +1502,230 @@ export function FinanceOperations({
               </button>
             </div>
           </form>
-          <div className="surface table-wrap" role="region" aria-label="Pagamentos" tabIndex={0}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Cliente</th>
-                  <th>Referência</th>
-                  <th>Valor</th>
-                  <th>Forma</th>
-                  <th>Data</th>
-                  <th>Status</th>
-                  {(canApprovePayments || canRequestPaymentChange) && <th>Ações</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {payments.data?.items.map((item) => (
-                  <tr key={item.id}>
-                    <td>{item.client.displayName}</td>
-                    <td>{item.reference}</td>
-                    <td>{formatMoney(item.amount, item.currency)}</td>
-                    <td>{item.method}</td>
-                    <td>{formatDate(item.paidAt)}</td>
-                    <td>
-                      <span className="badge">{item.status}</span>
-                    </td>
-                    {(canApprovePayments || canRequestPaymentChange) && (
-                      <td>
-                        {item.status === 'CONFIRMED' && (
-                          <>
-                            {canRequestPaymentChange && (
-                              <button
-                                className="table-action"
-                                disabled={busy}
-                                onClick={() => {
-                                  setReversing(undefined);
-                                  setEditingPayment(
-                                    editingPayment?.id === item.id ? undefined : item,
-                                  );
-                                }}
-                              >
-                                Corrigir dados
-                              </button>
-                            )}
-                            {canApprovePayments && (
-                              <button
-                                className="table-action"
-                                disabled={busy}
-                                onClick={() => {
-                                  setEditingPayment(undefined);
-                                  setReversing(reversing === item.id ? undefined : item.id);
-                                }}
-                              >
-                                Estornar
-                              </button>
-                            )}
-                            {editingPayment?.id === item.id && (
-                              <form
-                                className="stack-form compact-form payment-edit-form"
-                                onSubmit={(event) => requestPaymentChange(event, editingPayment)}
-                              >
-                                <strong>Corrigir pagamento</strong>
-                                <label>
-                                  Referência
-                                  <input
-                                    required
-                                    maxLength={100}
-                                    name="reference"
-                                    defaultValue={item.reference}
-                                  />
-                                </label>
-                                <label>
-                                  Valor recebido
-                                  <input
-                                    required
-                                    inputMode="decimal"
-                                    name="amount"
-                                    defaultValue={item.amount}
-                                  />
-                                </label>
-                                <label>
-                                  Data do recebimento
-                                  <input
-                                    required
-                                    type="date"
-                                    name="paidAt"
-                                    defaultValue={item.paidAt.slice(0, 10)}
-                                  />
-                                </label>
-                                <label>
-                                  Forma de pagamento
-                                  <input
-                                    required
-                                    minLength={2}
-                                    maxLength={80}
-                                    name="method"
-                                    defaultValue={item.method}
-                                  />
-                                </label>
-                                <label>
-                                  Identificador externo
-                                  <input
-                                    maxLength={160}
-                                    name="externalId"
-                                    defaultValue={item.externalId ?? ''}
-                                  />
-                                </label>
-                                {editingPayment.allocations.map((allocation, index) => (
-                                  <label key={allocation.installmentId}>
-                                    Parcela {allocation.installment?.sequence ?? index + 1} ·{' '}
-                                    {allocation.installment?.receivable.reference ?? 'cobrança'}
-                                    <span className="inline-control">
-                                      <input
-                                        aria-label={`Valor alocado à parcela ${allocation.installment?.sequence ?? index + 1}`}
-                                        inputMode="decimal"
-                                        value={allocation.amount}
-                                        onChange={(event) =>
-                                          setEditingPayment((current) =>
-                                            current
-                                              ? {
-                                                  ...current,
-                                                  allocations: current.allocations.map(
-                                                    (value, currentIndex) =>
-                                                      currentIndex === index
-                                                        ? { ...value, amount: event.target.value }
-                                                        : value,
-                                                  ),
-                                                }
-                                              : current,
-                                          )
-                                        }
-                                      />
-                                      <button
-                                        type="button"
-                                        className="table-action"
-                                        onClick={() =>
-                                          setEditingPayment((current) =>
-                                            current
-                                              ? {
-                                                  ...current,
-                                                  allocations: current.allocations.filter(
-                                                    (_, i) => i !== index,
-                                                  ),
-                                                }
-                                              : current,
-                                          )
-                                        }
-                                      >
-                                        Remover
-                                      </button>
-                                    </span>
-                                  </label>
-                                ))}
-                                <label>
-                                  Motivo da correção
-                                  <textarea required minLength={3} maxLength={500} name="reason" />
-                                </label>
-                                <div className="form-actions">
-                                  <button className="secondary" disabled={busy}>
-                                    {isAdministrator ? 'Aplicar correção' : 'Enviar para aprovação'}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="table-action"
-                                    onClick={() => setEditingPayment(undefined)}
-                                  >
-                                    Cancelar
-                                  </button>
-                                </div>
-                              </form>
-                            )}
-                            {reversing === item.id && (
-                              <form
-                                className="stack-form compact-form"
-                                onSubmit={(event) => reversePayment(event, item)}
-                              >
-                                <label>
-                                  Motivo
-                                  <input required minLength={3} maxLength={500} name="reason" />
-                                </label>
-                                <button className="secondary" disabled={busy}>
-                                  Confirmar estorno
-                                </button>
-                              </form>
-                            )}
-                          </>
-                        )}
-                      </td>
-                    )}
+          {payments.data && payments.data.items.length === 0 ? (
+            <div role="region" aria-label="Pagamentos">
+              <div className="surface empty">
+                <strong>
+                  {paymentQuery
+                    ? 'Nenhum pagamento neste filtro'
+                    : 'Nenhum pagamento registrado ainda'}
+                </strong>
+                <span>
+                  {paymentQuery
+                    ? 'Altere o status ou período selecionado para consultar outros recebimentos.'
+                    : 'Use “Receber pagamento” no topo para confirmar entradas e anexar comprovantes.'}
+                </span>
+              </div>
+              {!paymentQuery && (
+                <ListExamplePreview
+                  headline="Como ficam os Pagamentos recebidos na prática"
+                  caption="Cada baixa atualiza o saldo da parcela, guarda comprovante e mantém trilha para correções ou estornos."
+                  guide={PAYMENT_GUIDE}
+                  items={PAYMENT_EXAMPLES}
+                />
+              )}
+            </div>
+          ) : (
+            <div className="surface table-wrap" role="region" aria-label="Pagamentos" tabIndex={0}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Cliente</th>
+                    <th>Referência</th>
+                    <th>Valor</th>
+                    <th>Forma</th>
+                    <th>Data</th>
+                    <th>Status</th>
+                    {(canApprovePayments || canRequestPaymentChange) && <th>Ações</th>}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {payments.data?.items.map((item) => (
+                    <tr key={item.id}>
+                      <td>{item.client.displayName}</td>
+                      <td>{item.reference}</td>
+                      <td>{formatMoney(item.amount, item.currency)}</td>
+                      <td>{item.method}</td>
+                      <td>{formatDate(item.paidAt)}</td>
+                      <td>
+                        <span className="badge">{item.status}</span>
+                      </td>
+                      {(canApprovePayments || canRequestPaymentChange) && (
+                        <td>
+                          {item.status === 'CONFIRMED' && (
+                            <>
+                              {canRequestPaymentChange && (
+                                <button
+                                  className="table-action"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    setReversing(undefined);
+                                    setEditingPayment(
+                                      editingPayment?.id === item.id ? undefined : item,
+                                    );
+                                  }}
+                                >
+                                  Corrigir dados
+                                </button>
+                              )}
+                              {canApprovePayments && (
+                                <button
+                                  className="table-action"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    setEditingPayment(undefined);
+                                    setReversing(reversing === item.id ? undefined : item.id);
+                                  }}
+                                >
+                                  Estornar
+                                </button>
+                              )}
+                              {editingPayment?.id === item.id && (
+                                <form
+                                  className="stack-form compact-form payment-edit-form"
+                                  onSubmit={(event) => requestPaymentChange(event, editingPayment)}
+                                >
+                                  <strong>Corrigir pagamento</strong>
+                                  <label>
+                                    Referência
+                                    <input
+                                      required
+                                      maxLength={100}
+                                      name="reference"
+                                      defaultValue={item.reference}
+                                    />
+                                  </label>
+                                  <label>
+                                    Valor recebido
+                                    <input
+                                      required
+                                      inputMode="decimal"
+                                      name="amount"
+                                      defaultValue={item.amount}
+                                    />
+                                  </label>
+                                  <label>
+                                    Data do recebimento
+                                    <input
+                                      required
+                                      type="date"
+                                      name="paidAt"
+                                      defaultValue={item.paidAt.slice(0, 10)}
+                                    />
+                                  </label>
+                                  <label>
+                                    Forma de pagamento
+                                    <input
+                                      required
+                                      minLength={2}
+                                      maxLength={80}
+                                      name="method"
+                                      defaultValue={item.method}
+                                    />
+                                  </label>
+                                  <label>
+                                    Identificador externo
+                                    <input
+                                      maxLength={160}
+                                      name="externalId"
+                                      defaultValue={item.externalId ?? ''}
+                                    />
+                                  </label>
+                                  {editingPayment.allocations.map((allocation, index) => (
+                                    <label key={allocation.installmentId}>
+                                      Parcela {allocation.installment?.sequence ?? index + 1} ·{' '}
+                                      {allocation.installment?.receivable.reference ?? 'cobrança'}
+                                      <span className="inline-control">
+                                        <input
+                                          aria-label={`Valor alocado à parcela ${allocation.installment?.sequence ?? index + 1}`}
+                                          inputMode="decimal"
+                                          value={allocation.amount}
+                                          onChange={(event) =>
+                                            setEditingPayment((current) =>
+                                              current
+                                                ? {
+                                                    ...current,
+                                                    allocations: current.allocations.map(
+                                                      (value, currentIndex) =>
+                                                        currentIndex === index
+                                                          ? { ...value, amount: event.target.value }
+                                                          : value,
+                                                    ),
+                                                  }
+                                                : current,
+                                            )
+                                          }
+                                        />
+                                        <button
+                                          type="button"
+                                          className="table-action"
+                                          onClick={() =>
+                                            setEditingPayment((current) =>
+                                              current
+                                                ? {
+                                                    ...current,
+                                                    allocations: current.allocations.filter(
+                                                      (_, i) => i !== index,
+                                                    ),
+                                                  }
+                                                : current,
+                                            )
+                                          }
+                                        >
+                                          Remover
+                                        </button>
+                                      </span>
+                                    </label>
+                                  ))}
+                                  <label>
+                                    Motivo da correção
+                                    <textarea
+                                      required
+                                      minLength={3}
+                                      maxLength={500}
+                                      name="reason"
+                                    />
+                                  </label>
+                                  <div className="form-actions">
+                                    <button className="secondary" disabled={busy}>
+                                      {isAdministrator
+                                        ? 'Aplicar correção'
+                                        : 'Enviar para aprovação'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="table-action"
+                                      onClick={() => setEditingPayment(undefined)}
+                                    >
+                                      Cancelar
+                                    </button>
+                                  </div>
+                                </form>
+                              )}
+                              {reversing === item.id && (
+                                <form
+                                  className="stack-form compact-form"
+                                  onSubmit={(event) => reversePayment(event, item)}
+                                >
+                                  <label>
+                                    Motivo
+                                    <input required minLength={3} maxLength={500} name="reason" />
+                                  </label>
+                                  <button className="secondary" disabled={busy}>
+                                    Confirmar estorno
+                                  </button>
+                                </form>
+                              )}
+                            </>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           {payments.error && !payments.data && (
             <div className="notice notice-error" role="alert">
               {payments.error.message} <button onClick={payments.retry}>Tentar novamente</button>
@@ -1686,7 +1824,11 @@ export function FinanceOperations({
             {paymentChangeRequests.data && !paymentChangeRequests.data.items.length && (
               <div className="surface empty">
                 <strong>Nenhuma correção pendente</strong>
-                <span>Novas solicitações de pagamento aparecerão aqui.</span>
+                <span>
+                  Quando alguém da equipe pedir ajuste de valor, data ou forma em um pagamento
+                  confirmado, a solicitação aparece aqui para você aprovar ou recusar mantendo o
+                  histórico original.
+                </span>
               </div>
             )}
           </div>
@@ -1878,6 +2020,25 @@ export function FinanceOperations({
           {expenses.error && !expenses.data ? (
             <div className="notice notice-error" role="alert">
               {expenses.error.message}
+            </div>
+          ) : expenses.data && expenses.data.items.length === 0 ? (
+            <div role="region" aria-label="Despesas">
+              <div className="surface empty">
+                <strong>Nenhuma despesa neste filtro</strong>
+                <span>
+                  {expenseStatusFilter || expenseCategoryFilter || expenseFrom || expenseTo
+                    ? 'Altere o período, status ou categoria.'
+                    : 'Use “Nova despesa” no topo para lançar custas de processos ou gastos do escritório.'}
+                </span>
+              </div>
+              {!expenseStatusFilter && !expenseCategoryFilter && !expenseFrom && !expenseTo && (
+                <ListExamplePreview
+                  headline="Como funciona o controle de Despesas"
+                  caption="Registre gastos operacionais e custas judiciais com aprovação, comprovantes e impacto direto no fluxo de caixa."
+                  guide={EXPENSE_GUIDE}
+                  items={EXPENSE_EXAMPLES}
+                />
+              )}
             </div>
           ) : (
             <div className="surface table-wrap" role="region" aria-label="Despesas" tabIndex={0}>
@@ -2263,12 +2424,6 @@ export function FinanceOperations({
               onLoad={expenses.loadMore}
               onRetry={expenses.retry}
             />
-          )}
-          {expenses.data && expenses.data.items.length === 0 && (
-            <div className="surface empty">
-              <strong>Nenhuma despesa neste filtro</strong>
-              <span>Altere o período, status ou categoria.</span>
-            </div>
           )}
           {expenseSummary.error && (
             <div className="notice notice-error" role="alert">

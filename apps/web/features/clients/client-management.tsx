@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../lib/api';
+import { ListExamplePreview, type GuidePoint, type PreviewItem } from '../shared/empty-preview';
 import { formatDate } from '../shared/format';
 import { LoadMore } from '../shared/load-more';
 import { usePaginatedData } from '../shared/use-paginated-data';
@@ -10,6 +11,36 @@ import { IdentificationCapture } from './identification-capture';
 import type { IdentificationData } from './identification-reader';
 import type { Client } from './client.types';
 import { formatTaxIdField, type ClientType } from './tax-id-format';
+
+const CLIENT_GUIDE: readonly GuidePoint[] = [
+  {
+    label: 'Para que serve',
+    text: 'Reunir a ficha completa de cada pessoa física ou empresa: contatos, documentos, processos, histórico e financeiro.',
+  },
+  {
+    label: 'Como cadastrar',
+    text: 'Clique em “Novo cliente”. Para pessoa física, você pode enviar foto do RG ou CNH para preencher dados automaticamente.',
+  },
+  {
+    label: 'O que libera',
+    text: 'Com o cliente salvo, você cria processos, contratos, cobranças, links de assinatura e acesso ao Portal do cliente.',
+  },
+];
+
+const CLIENT_EXAMPLES: readonly PreviewItem[] = [
+  {
+    eyebrow: 'Pessoa física · Cadastro com leitura de RG/CNH',
+    title: 'Exemplo · Maria Souza',
+    meta: 'CPF 000.000.000-00 · maria@exemplo.com · 1 processo ativo · Cobrança rápida por WhatsApp',
+    badge: 'Pessoa física',
+  },
+  {
+    eyebrow: 'Pessoa jurídica · Assessoria mensal',
+    title: 'Exemplo · Alfa Serviços Ltda.',
+    meta: 'CNPJ 00.000.000/0001-00 · contato@alfaservicos.exemplo · Contrato ativo + histórico de parcelas',
+    badge: 'Pessoa jurídica',
+  },
+];
 
 export function ClientManagement({
   selectedClientId: selected,
@@ -577,12 +608,22 @@ export function ClientManagement({
           </table>
         </div>
       ) : !error ? (
-        <div className="empty">
-          <strong>
-            {archived ? 'Nenhum cliente arquivado' : 'Nenhum cliente ativo encontrado'}
-          </strong>
-          {!archived && canCreate && !query && <span>Use “Novo cliente” para iniciar.</span>}
-        </div>
+        <>
+          <div className="empty">
+            <strong>
+              {archived ? 'Nenhum cliente arquivado' : 'Nenhum cliente ativo encontrado'}
+            </strong>
+            {!archived && canCreate && !query && <span>Use “Novo cliente” para iniciar.</span>}
+          </div>
+          {!archived && !query && (
+            <ListExamplePreview
+              headline="Como fica a base de Clientes na prática"
+              caption="Cada cliente ganha uma ficha completa com documentos, processos, contratos, cobrança por WhatsApp e Portal."
+              guide={CLIENT_GUIDE}
+              items={CLIENT_EXAMPLES}
+            />
+          )}
+        </>
       ) : null}
       {data && (
         <LoadMore

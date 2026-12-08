@@ -2,11 +2,26 @@
 
 import { Fragment, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../lib/api';
-import { ListExamplePreview, type PreviewItem } from '../shared/empty-preview';
+import { ListExamplePreview, type GuidePoint, type PreviewItem } from '../shared/empty-preview';
 import { formatDate } from '../shared/format';
 import { LoadMore } from '../shared/load-more';
 import { useApiData } from '../shared/use-api-data';
 import { usePaginatedData } from '../shared/use-paginated-data';
+
+const TASK_GUIDE: readonly GuidePoint[] = [
+  {
+    label: 'Para que serve',
+    text: 'Distribuir afazeres internos da equipe com responsável, prioridade, prazo e histórico de comentários.',
+  },
+  {
+    label: 'Como usar',
+    text: 'Clique em “Nova tarefa”, escolha quem executa e o prazo; depois atualize o status ou marque como concluída.',
+  },
+  {
+    label: 'Alertas',
+    text: 'Você pode agendar lembretes dentro de cada tarefa para receber aviso automático em Notificações.',
+  },
+];
 
 const TASK_EXAMPLES: readonly PreviewItem[] = [
   {
@@ -388,6 +403,7 @@ export function Tasks({ permissions }: { permissions: readonly string[] }) {
             <ListExamplePreview
               headline="Como ficam as Tarefas na prática"
               caption="Delegue atividades com prazo, prioridade, lembretes internos e comentários registrados."
+              guide={TASK_GUIDE}
               items={TASK_EXAMPLES}
             />
           )}

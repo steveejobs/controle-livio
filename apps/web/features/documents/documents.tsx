@@ -3,6 +3,7 @@
 import { MAX_DOCUMENT_UPLOAD_SIZE_MB } from '@livio/shared';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { ApiError, api } from '../../lib/api';
+import { ListExamplePreview, type GuidePoint, type PreviewItem } from '../shared/empty-preview';
 import { formatDate } from '../shared/format';
 import { ClientSelectField } from '../shared/client-select-field';
 import { LoadMore } from '../shared/load-more';
@@ -11,6 +12,42 @@ import { DocumentTemplateEditor } from './document-template-editor';
 import { DocumentVersions } from './document-versions';
 import { normalizeWhatsAppPhone } from '../clients/whatsapp-collection';
 import { getDocumentUploadSizeError } from '../shared/document-upload-limit';
+
+const DOCUMENT_GUIDE: readonly GuidePoint[] = [
+  {
+    label: 'Para que serve',
+    text: 'Guardar arquivos do escritório com controle de versões, modelos preenchidos com dados do cliente e assinatura online.',
+  },
+  {
+    label: 'Como usar',
+    text: 'Clique em “Enviar documento” para subir PDF/DOCX/imagem ou use “Criar de modelo” para gerar contratos e procurações.',
+  },
+  {
+    label: 'Privacidade e segurança',
+    text: 'Cada arquivo passa por verificação de segurança e você escolhe se fica apenas interno ou visível no Portal do cliente.',
+  },
+];
+
+const DOCUMENT_EXAMPLES: readonly PreviewItem[] = [
+  {
+    eyebrow: 'Modelo preenchido automaticamente · Visível no portal',
+    title: 'Contrato de honorários — Exemplo · Maria Souza',
+    meta: 'Gerado em DOCX/PDF com nome, CPF e endereço do cliente · Versão 1',
+    badge: 'Assinado online',
+  },
+  {
+    eyebrow: 'Assinatura por link · Aguardando cliente',
+    title: 'Procuração Ad Judicia — Exemplo · João Pereira',
+    meta: 'Link seguro enviado por WhatsApp ou e-mail para assinar com dedo ou mouse',
+    badge: 'Aguardando assinatura',
+  },
+  {
+    eyebrow: 'Arquivo enviado · Apenas equipe interna',
+    title: 'Comprovante de residência e RG — Exemplo · Alfa Serviços',
+    meta: 'PDF verificado · Histórico de versões preservado no cofre do escritório',
+    badge: 'Interno',
+  },
+];
 
 type Client = { id: string; displayName: string };
 type DocumentItem = {
@@ -550,14 +587,22 @@ export function Documents({
           </table>
         </div>
       ) : documents.data && !documents.error ? (
-        <div className="empty">
-          <strong>Nenhum documento</strong>
-          <span>
-            {canCreate
-              ? 'Use “Enviar documento” para incluir o primeiro arquivo.'
-              : 'Os documentos disponíveis para seu perfil aparecerão aqui.'}
-          </span>
-        </div>
+        <>
+          <div className="empty">
+            <strong>Nenhum documento</strong>
+            <span>
+              {canCreate
+                ? 'Use “Enviar documento” para incluir o primeiro arquivo.'
+                : 'Os documentos disponíveis para seu perfil aparecerão aqui.'}
+            </span>
+          </div>
+          <ListExamplePreview
+            headline="Como funciona a central de Documentos"
+            caption="Armazene PDFs, gere contratos e procurações a partir de modelos e envie para assinatura online por link."
+            guide={DOCUMENT_GUIDE}
+            items={DOCUMENT_EXAMPLES}
+          />
+        </>
       ) : null}
       {documents.data && (
         <LoadMore

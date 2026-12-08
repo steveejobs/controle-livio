@@ -2,8 +2,45 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../lib/api';
+import { ListExamplePreview, type GuidePoint, type PreviewItem } from '../shared/empty-preview';
 import { LoadMore } from '../shared/load-more';
 import { usePaginatedData } from '../shared/use-paginated-data';
+
+const AUDIT_GUIDE: readonly GuidePoint[] = [
+  {
+    label: 'Para que serve',
+    text: 'Dar ao Administrador visibilidade total de quem entrou no sistema, quais abas abriu e quais dados foram alterados.',
+  },
+  {
+    label: 'Como usar',
+    text: 'Filtre por pessoa, tipo de evento (alterações, acessos ou navegação), termo de busca ou intervalo de datas.',
+  },
+  {
+    label: 'O que detalha',
+    text: 'Em cada alteração, clique em “Campos alterados” para conferir exatamente o que foi modificado e em qual horário.',
+  },
+];
+
+const AUDIT_EXAMPLES: readonly PreviewItem[] = [
+  {
+    eyebrow: 'Acesso ao sistema · Hoje às 09:04',
+    title: 'Entrou no sistema · Exemplo · Dra. Ana Lima',
+    meta: 'ana@escritorio.exemplo · Autenticação confirmada na organização',
+    badge: 'Acesso',
+  },
+  {
+    eyebrow: 'Alteração registrada · Hoje às 10:18',
+    title: 'Atualizou cliente · Exemplo · Maria Souza',
+    meta: 'Campos alterados (2): telefone · endereço · Rastreabilidade completa',
+    badge: 'Alteração',
+  },
+  {
+    eyebrow: 'Navegação · Hoje às 11:02',
+    title: 'Consultou Relatórios financeiros · Exemplo · Financeiro',
+    meta: 'Área acessada: Relatórios · Exportação CSV registrada em auditoria',
+    badge: 'Navegação',
+  },
+];
 
 type ActivityEvent = {
   id: string;
@@ -297,10 +334,18 @@ export function AuditLog() {
           </div>
         </>
       ) : (
-        <div className="empty">
-          <strong>Nenhuma atividade neste período</strong>
-          <span>Altere os filtros ou aguarde novas ações da equipe.</span>
-        </div>
+        <>
+          <div className="empty">
+            <strong>Nenhuma atividade neste período</strong>
+            <span>Altere os filtros ou aguarde novas ações da equipe.</span>
+          </div>
+          <ListExamplePreview
+            headline="Como funciona o registro de Atividades"
+            caption="Acompanhe logins, consultas e edições de toda a equipe com histórico de campos alterados."
+            guide={AUDIT_GUIDE}
+            items={AUDIT_EXAMPLES}
+          />
+        </>
       )}
       {events.data && (
         <LoadMore
