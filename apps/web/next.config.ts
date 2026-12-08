@@ -46,7 +46,10 @@ function readPublicWorkspaceEnvironment() {
 
 const workspaceEnvironment = readPublicWorkspaceEnvironment();
 
-const publicApiUrl = process.env.NEXT_PUBLIC_API_URL ?? workspaceEnvironment.NEXT_PUBLIC_API_URL;
+const isVercelPreview = process.env.VERCEL_ENV === 'preview';
+const publicApiUrl = isVercelPreview
+  ? process.env.STAGING_API_URL
+  : (process.env.NEXT_PUBLIC_API_URL ?? workspaceEnvironment.NEXT_PUBLIC_API_URL);
 const publicSupabaseUrl =
   process.env.NEXT_PUBLIC_SUPABASE_URL ??
   process.env.SUPABASE_URL ??
@@ -69,6 +72,28 @@ function secureOrigin(value: string, name: string): string {
   return url.origin;
 }
 
+if (isVercelPreview) {
+  const projectRef = process.env.SUPABASE_PROJECT_REF;
+  const apiUrl = new URL(publicApiUrl);
+  if (
+    !projectRef ||
+    projectRef === 'ioebcdpyrszokdyaoaqv' ||
+    projectRef !== process.env.CONFIRM_SUPABASE_PROJECT_REF ||
+    new URL(publicSupabaseUrl).origin !== `https://${projectRef}.supabase.co`
+  )
+    throw new Error('Preview Vercel exige o Supabase de homologação confirmado');
+  if (
+    apiUrl.protocol !== 'https:' ||
+    apiUrl.username ||
+    apiUrl.password ||
+    apiUrl.search ||
+    apiUrl.hash ||
+    ['controle-livio.vercel.app', 'controle-livio-web.vercel.app'].includes(apiUrl.hostname) ||
+    apiUrl.pathname.replace(/\/$/, '') !== '/v1'
+  )
+    throw new Error('Preview Vercel exige a API de homologação em HTTPS');
+}
+
 const apiOrigin = secureOrigin(publicApiUrl, 'NEXT_PUBLIC_API_URL');
 const supabaseOrigin = secureOrigin(publicSupabaseUrl, 'NEXT_PUBLIC_SUPABASE_URL');
 const supabaseRealtimeOrigin = supabaseOrigin.replace(/^http/, 'ws');
@@ -83,8 +108,9 @@ const contentSecurityPolicy = [
   "frame-ancestors 'none'",
   "img-src 'self' data: blob:",
   "object-src 'none'",
-  `script-src 'self' 'unsafe-inline'${developmentScriptDirective}`,
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${developmentScriptDirective}`,
   "style-src 'self' 'unsafe-inline'",
+  "worker-src 'self' blob:",
 ].join('; ');
 
 const securityHeaders = [
@@ -100,9 +126,14 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   outputFileTracingRoot: workspaceRoot,
   poweredByHeader: false,
+  devIndicators: false,
   reactStrictMode: true,
   transpilePackages: ['@livio/ui', '@livio/shared'],
-  experimental: { optimizePackageImports: ['@livio/ui'] },
+  experimental: {
+    optimizePackageImports: ['@livio/ui'],
+    // Native page workers exhaust memory on the local Windows machine.
+    ...(process.platform === 'win32' ? { cpus: 1 } : {}),
+  },
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },
@@ -110,8 +141,12 @@ const nextConfig: NextConfig = {
       { source: '/pwa-install.js', headers: [{ key: 'Cache-Control', value: 'no-cache' }] },
     ];
   },
+  async rewrites() {
+    if (!isVercelPreview) return [];
+    return [{ source: '/v1/:path*', destination: publicApiUrl.replace(/\/$/, '') + '/:path*' }];
+  },
   env: {
-    NEXT_PUBLIC_API_URL: publicApiUrl,
+    NEXT_PUBLIC_API_URL: isVercelPreview ? '/v1' : publicApiUrl,
     NEXT_PUBLIC_SUPABASE_URL: publicSupabaseUrl,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: publicSupabaseAnonKey,
   },

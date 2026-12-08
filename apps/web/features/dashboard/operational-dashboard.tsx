@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type CSSProperties } from 'react';
-import { centsToDecimal, decimalToCents, formatMoney } from '../shared/format';
+import { formatMoney } from '../shared/format';
 import { useApiData } from '../shared/use-api-data';
 
 type DashboardPeriod = '3m' | '6m' | '12m' | 'all';
@@ -15,12 +15,23 @@ type Summary = {
   bucket?: 'month' | 'year';
   monthlyReceivables: Array<{
     month: string;
+    currency?: string;
     dueAmount: string;
     receivedAmount: string;
     outstandingAmount: string;
     installments: number;
   }>;
 };
+
+function scaledAmount(value: string): bigint {
+  const [whole, fraction = ''] = value.split('.');
+  return BigInt(whole + fraction.padEnd(4, '0'));
+}
+
+function decimalAmount(value: bigint): string {
+  const digits = String(value < 0n ? -value : value).padStart(5, '0');
+  return `${value < 0n ? '-' : ''}${digits.slice(0, -4)}.${digits.slice(-4)}`;
+}
 
 const workspaceLinks = [
   {
@@ -58,18 +69,25 @@ export function OperationalDashboard({
   permissions: readonly string[];
 }) {
   const [period, setPeriod] = useState<DashboardPeriod>('6m');
+  const [selectedCurrency, setSelectedCurrency] = useState('BRL');
   const { data, error, reload } = useApiData<Summary>(`/dashboard/summary?period=${period}`);
   const periodData =
     data?.period === period || (period === '6m' && !data?.period) ? data : undefined;
+  const buckets = periodData?.monthlyReceivables ?? [];
+  const currencies = [...new Set(buckets.map((item) => item.currency ?? 'BRL'))];
+  const currency = currencies.includes(selectedCurrency)
+    ? selectedCurrency
+    : (currencies[0] ?? 'BRL');
+  const series = buckets.filter((item) => (item.currency ?? 'BRL') === currency);
   const maximum =
-    periodData?.monthlyReceivables.reduce((value, item) => {
-      const current = decimalToCents(item.dueAmount);
+    series.reduce((value, item) => {
+      const current = scaledAmount(item.dueAmount);
       return current > value ? current : value;
     }, 0n) || 1n;
   const barHeight = (value: string, minimum: number) => {
-    const cents = decimalToCents(value);
-    const percentage = Number((cents * 100n) / maximum);
-    return `${Math.max(cents > 0n ? minimum : 0, percentage)}%`;
+    const amount = scaledAmount(value);
+    const percentage = Number((amount * 100n) / maximum);
+    return `${Math.max(amount > 0n ? minimum : 0, percentage)}%`;
   };
   const monthLabel = (value: string) =>
     new Intl.DateTimeFormat('pt-BR', { month: 'short', year: '2-digit', timeZone: 'UTC' }).format(
@@ -83,12 +101,12 @@ export function OperationalDashboard({
     '12m': 'nos próximos doze meses',
     all: 'no período cadastrado',
   }[period];
-  const hasReceivables = periodData?.monthlyReceivables.some((item) => item.installments > 0);
-  const totals = periodData?.monthlyReceivables.reduce(
+  const hasReceivables = series.some((item) => item.installments > 0);
+  const totals = series.reduce(
     (result, item) => ({
-      due: result.due + decimalToCents(item.dueAmount),
-      received: result.received + decimalToCents(item.receivedAmount),
-      outstanding: result.outstanding + decimalToCents(item.outstandingAmount),
+      due: result.due + scaledAmount(item.dueAmount),
+      received: result.received + scaledAmount(item.receivedAmount),
+      outstanding: result.outstanding + scaledAmount(item.outstandingAmount),
     }),
     { due: 0n, received: 0n, outstanding: 0n },
   );
@@ -113,7 +131,6 @@ export function OperationalDashboard({
     <section>
       <header className="page-title">
         <div>
-          <p>Controle Financeiro Lívio</p>
           <h1>Visão geral</h1>
           <span>Indicadores operacionais e consulta de recebíveis por período.</span>
         </div>
@@ -175,6 +192,22 @@ export function OperationalDashboard({
                       <option value="all">Todo o período</option>
                     </select>
                   </label>
+                  {currencies.length > 1 && (
+                    <label className="dashboard-period-filter">
+                      <span>Moeda</span>
+                      <select
+                        value={currency}
+                        onChange={(event) => setSelectedCurrency(event.target.value)}
+                        aria-label="Moeda das contas a receber"
+                      >
+                        {currencies.map((code) => (
+                          <option key={code} value={code}>
+                            {code}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   {permissions.includes('reports:view') && (
                     <button className="table-action" onClick={() => navigate('reports')}>
                       Abrir relatório
@@ -191,8 +224,9 @@ export function OperationalDashboard({
                   <div className="dashboard-empty-copy">
                     <strong>Nenhuma parcela {periodDescription}.</strong>
                     <span>
-                      Os valores serão exibidos nesta linha do tempo assim que houver parcelas
-                      cadastradas.
+                      Os indicadores acima e esta linha do tempo são preenchidos automaticamente
+                      conforme você cadastra clientes, processos, tarefas e parcelas em Recebíveis
+                      ou Contratos.
                     </span>
                     {allowedTargets.has('finance') && (
                       <button
@@ -209,7 +243,7 @@ export function OperationalDashboard({
                     aria-label="Linha do tempo sem parcelas cadastradas"
                     tabIndex={0}
                   >
-                    {periodData.monthlyReceivables.map((item) => (
+                    {series.map((item) => (
                       <div key={item.month}>
                         <span className="dashboard-empty-slot" aria-hidden="true" />
                         <small>{bucketLabel(item.month)}</small>
@@ -223,41 +257,39 @@ export function OperationalDashboard({
                     <div className="dashboard-financial-totals" aria-label="Totais do período">
                       <div>
                         <span>Previsto</span>
-                        <strong>{formatMoney(centsToDecimal(totals.due))}</strong>
+                        <strong>{formatMoney(decimalAmount(totals.due), currency)}</strong>
                       </div>
                       <div>
                         <span>Recebido</span>
-                        <strong>{formatMoney(centsToDecimal(totals.received))}</strong>
+                        <strong>{formatMoney(decimalAmount(totals.received), currency)}</strong>
                       </div>
                       <div>
                         <span>Em aberto</span>
-                        <strong>{formatMoney(centsToDecimal(totals.outstanding))}</strong>
+                        <strong>{formatMoney(decimalAmount(totals.outstanding), currency)}</strong>
                       </div>
                     </div>
                   )}
                   <section
                     className="monthly-chart"
                     aria-label={`Contas a receber por ${periodData.bucket === 'year' ? 'ano' : 'mês'}`}
-                    style={
-                      { '--chart-columns': periodData.monthlyReceivables.length } as CSSProperties
-                    }
+                    style={{ '--chart-columns': series.length } as CSSProperties}
                   >
-                    {periodData.monthlyReceivables.map((item) => (
+                    {series.map((item) => (
                       <article key={item.month}>
                         <div className="bar-track" aria-hidden="true">
                           <i
                             className="bar-due"
-                            title={`Previsto: ${formatMoney(item.dueAmount)}`}
+                            title={`Previsto: ${formatMoney(item.dueAmount, currency)}`}
                             style={{ height: barHeight(item.dueAmount, 4) }}
                           />
                           <i
                             className="bar-received"
-                            title={`Recebido: ${formatMoney(item.receivedAmount)}`}
+                            title={`Recebido: ${formatMoney(item.receivedAmount, currency)}`}
                             style={{ height: barHeight(item.receivedAmount, 0) }}
                           />
                         </div>
                         <strong>{bucketLabel(item.month)}</strong>
-                        <span>{formatMoney(item.outstandingAmount)} em aberto</span>
+                        <span>{formatMoney(item.outstandingAmount, currency)} em aberto</span>
                         <small>{item.installments} parcela(s)</small>
                       </article>
                     ))}
@@ -287,12 +319,12 @@ export function OperationalDashboard({
                         </tr>
                       </thead>
                       <tbody>
-                        {periodData.monthlyReceivables.map((item) => (
+                        {series.map((item) => (
                           <tr key={`row-${item.month}`}>
                             <td>{bucketLabel(item.month)}</td>
-                            <td>{formatMoney(item.dueAmount)}</td>
-                            <td>{formatMoney(item.receivedAmount)}</td>
-                            <td>{formatMoney(item.outstandingAmount)}</td>
+                            <td>{formatMoney(item.dueAmount, currency)}</td>
+                            <td>{formatMoney(item.receivedAmount, currency)}</td>
+                            <td>{formatMoney(item.outstandingAmount, currency)}</td>
                             <td>{item.installments}</td>
                           </tr>
                         ))}

@@ -2,9 +2,47 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/api';
+import { Notice } from '../shared/crm-ui';
+import { ListExamplePreview, type GuidePoint, type PreviewItem } from '../shared/empty-preview';
 import { formatDate } from '../shared/format';
 import { useApiData } from '../shared/use-api-data';
 import { PushNotificationSettings } from './push-notification-settings';
+
+const NOTIFICATION_GUIDE: readonly GuidePoint[] = [
+  {
+    label: 'Para que serve',
+    text: 'Centralizar alertas automáticos do escritório para ninguém esquecer parcelas, prazos ou audiências.',
+  },
+  {
+    label: 'Como funciona',
+    text: 'O sistema verifica pendências periodicamente e destaca novos avisos aqui; clique em um card para abrir o item.',
+  },
+  {
+    label: 'Alertas no aparelho',
+    text: 'Use o bloco acima para ativar notificações push no navegador ou celular e receber avisos mesmo fora da tela.',
+  },
+];
+
+const NOTIFICATION_EXAMPLES: readonly PreviewItem[] = [
+  {
+    eyebrow: 'Financeiro · Vencimento',
+    title: 'Parcela vencida · Exemplo · Carlos Mendes (HON-2026-004)',
+    meta: 'Parcela 2/6 de R$ 900,00 venceu ontem · Clique abre a ficha financeira',
+    badge: 'Vencido',
+  },
+  {
+    eyebrow: 'Agenda e Tarefas',
+    title: 'Audiência de conciliação amanhã às 10h30',
+    meta: 'Processo PROC-2026-003 · Lembrete automático antes do compromisso',
+    badge: 'Prazo próximo',
+  },
+  {
+    eyebrow: 'Segurança · Exclusivo do Admin',
+    title: 'Resumo de acessos da equipe · 18:00',
+    meta: '3 entradas registradas hoje · Horários configuráveis em Usuários e permissões',
+    badge: 'Resumo',
+  },
+];
 
 type Notification = {
   id: string;
@@ -98,6 +136,8 @@ export function NotificationsCenter({
       openModule('finance');
     if (permissions.includes('users:view') && item.link === 'admin:access-alerts')
       openModule('admin');
+    if (permissions.includes('calendar:view') && item.link?.startsWith('calendar:event:'))
+      openModule('calendar');
   };
   return (
     <section>
@@ -105,9 +145,7 @@ export function NotificationsCenter({
         <div>
           <p>Acompanhamento</p>
           <h1>Notificações</h1>
-          <span>
-            Parcelas vencidas, próximos vencimentos e lembretes de tarefas em um só lugar.
-          </span>
+          <span>Vencimentos, tarefas e horários de audiências em um só lugar.</span>
         </div>
         {canUpdate && (
           <button
@@ -119,51 +157,60 @@ export function NotificationsCenter({
           </button>
         )}
       </header>
-      {error && (
-        <div role="alert" className="notice notice-error">
-          {error.message}
-        </div>
-      )}
+      <Notice error={error} onRetry={reload} />
       {reconcileError && (
         <div role="alert" className="notice notice-error">
           {reconcileError}
         </div>
       )}
       {canUpdate && <PushNotificationSettings />}
-      <div className="notification-summary" data-reveal>
-        <strong>{data?.unread ?? 0}</strong>
-        <span>alertas não lidos</span>
-      </div>
-      <div className="notification-list">
-        {data?.items.map((item, index) => (
-          <button
-            data-reveal
-            data-reveal-order={String(Math.min(index + 1, 4))}
-            className={
-              item.status === 'READ'
-                ? 'surface notification-card is-read'
-                : 'surface notification-card'
-            }
-            key={item.id}
-            onClick={() => void read(item)}
-          >
-            <span
-              className={item.metadata?.kind === 'OVERDUE' ? 'alert-dot overdue' : 'alert-dot'}
-              aria-hidden="true"
-            />
-            <span>
-              <strong>{item.title}</strong>
-              <small>{item.body}</small>
-              <time>{formatDate(item.createdAt)}</time>
-            </span>
-          </button>
-        ))}
-      </div>
-      {data && !data.items.length && (
-        <div className="empty">
-          <strong>Nenhum alerta pendente</strong>
-          <span>As parcelas estão em dia e não há lembretes de tarefas vencidos.</span>
-        </div>
+      {!data && !error && <p role="status">Carregando notificações…</p>}
+      {data && !error && (
+        <>
+          <div className="notification-summary" data-reveal>
+            <strong>{data.unread}</strong>
+            <span>alertas não lidos</span>
+          </div>
+          <div className="notification-list">
+            {data.items.map((item, index) => (
+              <button
+                data-reveal
+                data-reveal-order={String(Math.min(index + 1, 4))}
+                className={
+                  item.status === 'READ'
+                    ? 'surface notification-card is-read'
+                    : 'surface notification-card'
+                }
+                key={item.id}
+                onClick={() => void read(item)}
+              >
+                <span
+                  className={item.metadata?.kind === 'OVERDUE' ? 'alert-dot overdue' : 'alert-dot'}
+                  aria-hidden="true"
+                />
+                <span>
+                  <strong>{item.title}</strong>
+                  <small>{item.body}</small>
+                  <time>{formatDate(item.createdAt)}</time>
+                </span>
+              </button>
+            ))}
+          </div>
+          {!data.items.length && (
+            <>
+              <div className="empty">
+                <strong>Nenhum alerta pendente</strong>
+                <span>Novos avisos de vencimentos, tarefas e audiências aparecerão aqui.</span>
+              </div>
+              <ListExamplePreview
+                headline="Como funcionam as Notificações"
+                caption="O sistema vigia vencimentos, prazos, audiências e acessos da equipe para avisar você antes de virar urgência."
+                guide={NOTIFICATION_GUIDE}
+                items={NOTIFICATION_EXAMPLES}
+              />
+            </>
+          )}
+        </>
       )}
     </section>
   );

@@ -23,6 +23,24 @@ function serviceWith(prisma: Record<string, unknown>, values = vapidValues) {
   return new PushNotificationsService(prisma as never, config as never);
 }
 
+const subscription = {
+  endpoint: 'https://fcm.googleapis.com/device-a',
+  keys: {
+    p256dh: 'abcdefghijklmnopqrstuvwxyz123456',
+    auth: 'abcdefghijklmnopqrstuvwxyz123456',
+  },
+};
+
+function registrationWith(created: number, renewed: number) {
+  const createMany = vi.fn().mockResolvedValue({ count: created });
+  const updateMany = vi.fn().mockResolvedValue({ count: renewed });
+  const transaction = { webPushSubscription: { createMany, updateMany } };
+  const service = serviceWith({
+    $transaction: (callback: (client: typeof transaction) => unknown) => callback(transaction),
+  });
+  return { service, createMany, updateMany };
+}
+
 describe('PushNotificationsService', () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -44,32 +62,46 @@ describe('PushNotificationsService', () => {
   });
 
   it('binds a device subscription to the authenticated account and organization', async () => {
-    const upsert = vi.fn().mockResolvedValue({});
-    const service = serviceWith({ webPushSubscription: { upsert } });
-    const input = {
-      endpoint: 'https://fcm.googleapis.com/device-a',
-      keys: {
-        p256dh: 'abcdefghijklmnopqrstuvwxyz123456',
-        auth: 'abcdefghijklmnopqrstuvwxyz123456',
-      },
-    };
+    const { service, createMany, updateMany } = registrationWith(1, 0);
 
-    await expect(service.subscribe(actor, input)).resolves.toEqual({ enabled: true });
-    expect(upsert).toHaveBeenCalledWith({
-      where: { endpoint: input.endpoint },
-      create: {
-        organizationId: 'org-a',
-        userId: 'user-a',
-        endpoint: input.endpoint,
-        p256dh: input.keys.p256dh,
-        auth: input.keys.auth,
+    await expect(service.subscribe(actor, subscription)).resolves.toEqual({ enabled: true });
+    expect(createMany).toHaveBeenCalledWith({
+      data: {
+        organizationId: actor.organizationId,
+        userId: actor.userId,
+        endpoint: subscription.endpoint,
+        ...subscription.keys,
       },
-      update: {
-        organizationId: 'org-a',
-        userId: 'user-a',
-        p256dh: input.keys.p256dh,
-        auth: input.keys.auth,
+      skipDuplicates: true,
+    });
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it('renews keys without changing the organization or account of the subscription', async () => {
+    const { service, updateMany } = registrationWith(0, 1);
+
+    await expect(service.subscribe(actor, subscription)).resolves.toEqual({ enabled: true });
+    expect(updateMany).toHaveBeenCalledWith({
+      where: {
+        organizationId: actor.organizationId,
+        userId: actor.userId,
+        endpoint: subscription.endpoint,
       },
+      data: subscription.keys,
+    });
+  });
+
+  it('rejects an endpoint conflict outside the authenticated ownership scope', async () => {
+    const { service, updateMany } = registrationWith(0, 0);
+
+    await expect(service.subscribe(actor, subscription)).rejects.toMatchObject({ status: 409 });
+    expect(updateMany).toHaveBeenCalledWith({
+      where: {
+        organizationId: actor.organizationId,
+        userId: actor.userId,
+        endpoint: subscription.endpoint,
+      },
+      data: subscription.keys,
     });
   });
 

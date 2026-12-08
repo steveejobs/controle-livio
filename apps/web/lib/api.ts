@@ -13,7 +13,44 @@ type InFlightRead = {
 const inFlightReads = new Map<string, InFlightRead>();
 const CACHE_TTL_MS = 15_000;
 const MAX_CACHE_ENTRIES = 80;
+const nonInvalidatingWritePaths = new Set([
+  '/auth/access',
+  '/audit-logs/module-views',
+  '/audit-logs/client-views',
+]);
+const sessionPaths = new Set(['/auth/me', '/auth/organizations']);
+const organizationKey = 'livio:organization-id';
+const organizationChangedKey = 'livio:organization-changed';
 let readVersion = 0;
+let contextOrganization: string | null | undefined;
+
+function currentOrganization(): string | null {
+  if (contextOrganization === undefined) {
+    contextOrganization =
+      window.sessionStorage?.getItem(organizationKey) ??
+      window.localStorage.getItem(organizationKey);
+  }
+  return contextOrganization;
+}
+
+export function pinOrganization(id: string | null) {
+  if (currentOrganization() !== id) invalidateReads(true);
+  contextOrganization = id;
+}
+
+export function reloadForOrganization(id: string) {
+  window.sessionStorage.setItem(organizationKey, id);
+  window.sessionStorage.setItem(organizationChangedKey, id);
+  // Keep the old document pinned until reload destroys its forms and async handlers.
+  invalidateReads(true);
+  window.location.reload();
+}
+
+export function consumeOrganizationChange(id: string): boolean {
+  if (window.sessionStorage?.getItem(organizationChangedKey) !== id) return false;
+  window.sessionStorage.removeItem(organizationChangedKey);
+  return true;
+}
 
 function invalidateReads(abortInFlight = false) {
   readVersion += 1;
@@ -77,6 +114,7 @@ async function request(
   init: RequestInit = {},
   signal?: AbortSignal,
   accessToken?: string | null,
+  organizationId = currentOrganization(),
 ) {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has('Content-Type') && !(init.body instanceof FormData)) {
@@ -89,12 +127,16 @@ async function request(
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
-  const selectedOrganization = window.localStorage.getItem('livio:organization-id');
-  if (selectedOrganization) headers.set('X-Organization-Id', selectedOrganization);
+  if (organizationId) headers.set('X-Organization-Id', organizationId);
 
   let response: Response;
   try {
-    response = await fetch(`${baseUrl}${path}`, { ...init, headers, signal });
+    response = await fetch(`${baseUrl}${path}`, {
+      ...init,
+      ...(sessionPaths.has(path) ? { cache: 'no-store' } : {}),
+      headers,
+      signal,
+    });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new ApiError(0, 'Falha de rede. Verifique sua conexão e tente novamente.');
@@ -112,8 +154,9 @@ async function sendAndParse<T>(
   init: RequestInit,
   signal: AbortSignal | undefined,
   accessToken: string | null,
+  organizationId: string | null,
 ): Promise<T> {
-  const response = await request(path, init, signal, accessToken);
+  const response = await request(path, init, signal, accessToken, organizationId);
   if (response.status === 204) return undefined as T;
   const body = (await response.json().catch(() => ({}))) as { message?: string; code?: string } & T;
   if (!response.ok) {
@@ -128,10 +171,13 @@ export async function api<T>(
   signal?: AbortSignal,
 ): Promise<T> {
   const method = init.method?.toUpperCase() ?? 'GET';
+  const invalidatesReadCache =
+    method !== 'GET' && !nonInvalidatingWritePaths.has(path.split('?')[0] ?? path);
+  const organizationId = currentOrganization();
   const { data: sessionData } = await createSupabaseBrowserClient().auth.getSession();
   const accessToken = sessionData.session?.access_token ?? null;
-  const cacheKey = `${accessToken ?? 'anonymous'}:${window.localStorage.getItem('livio:organization-id') ?? 'default'}:${path}`;
-  const cacheable = method === 'GET' && path !== '/auth/me' && !init.headers && !init.body;
+  const cacheKey = `${accessToken ?? 'anonymous'}:${organizationId ?? 'default'}:${path}`;
+  const cacheable = method === 'GET' && !sessionPaths.has(path) && !init.headers && !init.body;
   if (signal?.aborted) throw new DOMException('Requisição cancelada', 'AbortError');
   if (cacheable) {
     const cached = responseCache.get(cacheKey);
@@ -148,7 +194,7 @@ export async function api<T>(
       const version = readVersion;
       entry = { controller, subscribers: 0, done: false, promise: Promise.resolve() };
       const current = entry;
-      current.promise = sendAndParse<T>(path, init, controller.signal, accessToken)
+      current.promise = sendAndParse<T>(path, init, controller.signal, accessToken, organizationId)
         .then((body) => {
           if (!controller.signal.aborted && version === readVersion) rememberRead(cacheKey, body);
           return body;
@@ -162,11 +208,9 @@ export async function api<T>(
     return subscribeToRead<T>(entry, signal);
   }
 
-  if (method !== 'GET') invalidateReads();
-  const body = await sendAndParse<T>(path, init, signal, accessToken);
-  if (method !== 'GET') {
-    invalidateReads();
-  }
+  if (invalidatesReadCache) invalidateReads();
+  const body = await sendAndParse<T>(path, init, signal, accessToken, organizationId);
+  if (invalidatesReadCache) invalidateReads();
   return body;
 }
 
@@ -175,19 +219,34 @@ export async function downloadApiFile(path: string, fileName: string): Promise<v
   if (!response.ok) throw await responseError(response);
 
   const objectUrl = URL.createObjectURL(await response.blob());
+  let link: HTMLAnchorElement | undefined;
   try {
-    const link = document.createElement('a');
+    link = document.createElement('a');
     link.href = objectUrl;
     link.download = fileName;
     link.rel = 'noopener';
+    link.hidden = true;
+    document.body.append(link);
     link.click();
-  } finally {
+  } catch (error) {
+    link?.remove();
     URL.revokeObjectURL(objectUrl);
+    throw error;
   }
+  // The browser consumes the blob asynchronously after dispatching the click.
+  // Keep the URL alive until a later task instead of invalidating it immediately.
+  const releaseDelayMs = 1000;
+  setTimeout(() => {
+    link?.remove();
+    URL.revokeObjectURL(objectUrl);
+  }, releaseDelayMs);
 }
 
 export async function resetApiSession() {
   invalidateReads(true);
-  window.localStorage.removeItem('livio:organization-id');
+  contextOrganization = null;
+  window.localStorage.removeItem(organizationKey);
+  window.sessionStorage?.removeItem(organizationKey);
+  window.sessionStorage?.removeItem(organizationChangedKey);
   await createSupabaseBrowserClient().auth.signOut();
 }

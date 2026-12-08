@@ -1,6 +1,47 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedActor } from '@livio/shared';
 import { AuthController } from './auth.controller';
+import type { OrganizationDiscoveryRequest } from './discover-organizations.decorator';
+
+describe('AuthController organization discovery', () => {
+  it('returns only options selected by the authentication guard', () => {
+    const controller = new AuthController({} as never);
+    const request = {
+      organizationChoices: [{ id: 'office-a', name: 'Escritório A' }],
+    } as OrganizationDiscoveryRequest;
+    expect(controller.organizations(request)).toEqual({ items: request.organizationChoices });
+    expect(() => controller.organizations({} as OrganizationDiscoveryRequest)).toThrow(
+      'Sessão não verificada',
+    );
+  });
+
+  it('reuses authenticatedSessionSummary in /auth/me without querying Prisma again', async () => {
+    const findUniqueOrThrow = vi.fn();
+    const controller = new AuthController({ organizationMember: { findUniqueOrThrow } } as never);
+    const actor: AuthenticatedActor = {
+      profileId: '00000000-0000-4000-8000-000000000001',
+      membershipId: '00000000-0000-4000-8000-000000000002',
+      userId: '00000000-0000-4000-8000-000000000003',
+      organizationId: '00000000-0000-4000-8000-000000000004',
+      permissions: ['clients:view'],
+      isAdministrator: false,
+    };
+    const request = {
+      authenticatedSessionSummary: {
+        fullName: 'Secretaria QA',
+        email: 'secretaria@example.test',
+        organizationName: 'Escritório QA',
+        organizationSlug: 'escritorio-qa',
+      },
+    } as OrganizationDiscoveryRequest;
+
+    const result = await controller.me(actor, request);
+
+    expect(findUniqueOrThrow).not.toHaveBeenCalled();
+    expect(result.user.name).toBe('Secretaria QA');
+    expect(result.organization.slug).toBe('escritorio-qa');
+  });
+});
 
 describe('AuthController access history', () => {
   it('records each authenticated session once and updates the last login time', async () => {

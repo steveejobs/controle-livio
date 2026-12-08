@@ -39,11 +39,12 @@ export default function ResetPasswordPage() {
 
   return (
     <main className="auth-screen">
-      <section className="auth-card reset-card">
-        <ProductBrand compact />
-        <p className="auth-eyebrow">Área segura</p>
-        <h2>Defina uma nova senha</h2>
-        <p>Use pelo menos 6 caracteres e não reutilize senhas de outros serviços.</p>
+      <section className="auth-card" aria-labelledby="reset-title">
+        <ProductBrand />
+        <header className="auth-heading">
+          <h1 id="reset-title">Defina uma nova senha</h1>
+          <p>Use pelo menos 6 caracteres.</p>
+        </header>
         <form onSubmit={submit}>
           <PasswordField
             id="new-password"

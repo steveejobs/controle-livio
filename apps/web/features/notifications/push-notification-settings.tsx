@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { ApiError, api } from '../../lib/api';
+import { PRODUCT_NAME } from '../../lib/product-brand';
 
 type PushConfig = { enabled: boolean; publicKey?: string; subscriptions: string[] };
 type PushState = 'loading' | 'off' | 'on' | 'unsupported' | 'blocked';
@@ -78,9 +79,7 @@ export function PushNotificationSettings() {
     setMessage(undefined);
     try {
       if (isAppleMobile() && !isStandalone()) {
-        setMessage(
-          'No iPhone ou iPad, primeiro instale o Lívio pela opção acima e abra pelo ícone da tela inicial.',
-        );
+        setMessage(`No iPhone ou iPad, instale ${PRODUCT_NAME} e abra pelo ícone da tela inicial.`);
         return;
       }
       if (!config?.enabled || !config.publicKey) {
@@ -111,7 +110,7 @@ export function PushNotificationSettings() {
         body: JSON.stringify(subscription.toJSON()),
       });
       setState('on');
-      setMessage('Este dispositivo está pronto para receber notificações do Lívio.');
+      setMessage('Este dispositivo está pronto para receber notificações.');
     } catch (error) {
       setMessage(
         error instanceof ApiError
@@ -149,14 +148,31 @@ export function PushNotificationSettings() {
     }
   };
 
+  const test = async () => {
+    setBusy(true);
+    setMessage(undefined);
+    try {
+      await api('/notifications/push/test', { method: 'POST' });
+      setMessage('Notificação de teste enviada. Confira os avisos do celular ou computador.');
+    } catch (error) {
+      setMessage(
+        error instanceof ApiError
+          ? error.message
+          : 'Não foi possível enviar o teste. Confira as permissões do navegador.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <section className="surface notification-push" aria-labelledby="notification-push-title">
       <div>
         <p className="eyebrow">Neste dispositivo</p>
-        <h2 id="notification-push-title">Notificações do Lívio</h2>
+        <h2 id="notification-push-title">Notificações do {PRODUCT_NAME}</h2>
         <p>
-          Receba avisos do sistema mesmo quando o Lívio estiver fechado. A permissão é independente
-          para cada celular ou computador.
+          Receba avisos mesmo quando o aplicativo estiver fechado. A permissão é independente para
+          cada celular ou computador.
         </p>
         {state === 'unsupported' && (
           <p role="status">Este navegador não oferece notificações em segundo plano.</p>
@@ -181,9 +197,14 @@ export function PushNotificationSettings() {
         <p className="notification-push__setup">A configuração do servidor ainda está pendente.</p>
       )}
       {state === 'on' && (
-        <button className="secondary" disabled={busy} onClick={() => void disable()}>
-          {busy ? 'Desativando…' : 'Desativar neste dispositivo'}
-        </button>
+        <div className="form-actions">
+          <button className="primary" disabled={busy} onClick={() => void test()}>
+            Enviar notificação de teste
+          </button>
+          <button className="secondary" disabled={busy} onClick={() => void disable()}>
+            {busy ? 'Desativando…' : 'Desativar neste dispositivo'}
+          </button>
+        </div>
       )}
     </section>
   );

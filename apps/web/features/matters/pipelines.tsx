@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../lib/api';
+import { ListExamplePreview, type GuidePoint, type PreviewItem } from '../shared/empty-preview';
 import { useApiData } from '../shared/use-api-data';
 
 type Stage = {
@@ -20,14 +21,64 @@ const pipelineKindLabels: Record<string, string> = {
   COLLECTION: 'Cobrança',
 };
 
+const PIPELINE_GUIDE: readonly GuidePoint[] = [
+  {
+    label: 'Para que serve',
+    text: 'Definir as colunas de trabalho que aparecem nos quadros de Processos, CRM comercial e Cobrança.',
+  },
+  {
+    label: 'Como usar',
+    text: 'Clique em “Criar fluxo jurídico padrão” para começar em 1 clique, ou em “Novo pipeline” para montar do zero.',
+  },
+  {
+    label: 'Personalização',
+    text: 'Depois de criado, você pode adicionar etapas, trocar cores, marcar etapas finais e ativar ou desativar fases.',
+  },
+];
+
+const PIPELINE_EXAMPLES: readonly PreviewItem[] = [
+  {
+    eyebrow: 'Fluxo Jurídico · aparece em Processos e CRM',
+    title: 'Processos jurídicos',
+    meta: 'Etapas: Triagem → Petição inicial → Em andamento → Audiência → Encerrado',
+    badge: 'Jurídico',
+  },
+  {
+    eyebrow: 'Fluxo Comercial · aparece em CRM jurídico e comercial',
+    title: 'Atendimento comercial',
+    meta: 'Etapas: Novo contato → Proposta enviada → Fechado (converte para processo)',
+    badge: 'Comercial',
+  },
+  {
+    eyebrow: 'Fluxo de Cobrança · aparece em Cobrança',
+    title: 'Cobrança e acordos',
+    meta: 'Etapas: Contato inicial → Em negociação → Acordo fechado',
+    badge: 'Cobrança',
+  },
+];
+
+const DEFAULT_LEGAL_PIPELINE = {
+  name: 'Processos jurídicos',
+  kind: 'LEGAL',
+  stages: [
+    { name: 'Triagem', position: 0, color: '#4e7969', isTerminal: false },
+    { name: 'Petição inicial', position: 1, color: '#2d6a8e', isTerminal: false },
+    { name: 'Em andamento', position: 2, color: '#3b6d5c', isTerminal: false },
+    { name: 'Audiência', position: 3, color: '#9c6626', isTerminal: false },
+    { name: 'Encerrado', position: 4, color: '#173f38', isTerminal: true },
+  ],
+};
+
 export function Pipelines({ permissions }: { permissions: readonly string[] }) {
-  const pipelines = useApiData<Pipeline[]>('/pipelines');
+  const canManage = permissions.includes('pipelines:manage');
+  const pipelines = useApiData<Pipeline[]>(
+    canManage ? '/pipelines?includeInactive=true' : '/pipelines',
+  );
   const [showForm, setShowForm] = useState(false);
   const [addingTo, setAddingTo] = useState<string>();
   const [feedback, setFeedback] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [pipelineKind, setPipelineKind] = useState('LEGAL');
-  const canManage = permissions.includes('pipelines:manage');
   const firstStageHint =
     pipelineKind === 'COMMERCIAL'
       ? 'Novo contato'
@@ -86,13 +137,14 @@ export function Pipelines({ permissions }: { permissions: readonly string[] }) {
     event.preventDefault();
     const target = event.currentTarget;
     const form = new FormData(target);
+    const lastPosition = pipeline.stages.reduce((max, stage) => Math.max(max, stage.position), -1);
     void perform(
       () =>
         api(`/pipelines/${pipeline.id}/stages`, {
           method: 'POST',
           body: JSON.stringify({
             name: form.get('name'),
-            position: pipeline.stages.length,
+            position: lastPosition + 1,
             color: form.get('color'),
             isTerminal: form.get('isTerminal') === 'on',
           }),
@@ -242,10 +294,39 @@ export function Pipelines({ permissions }: { permissions: readonly string[] }) {
           ))}
         </div>
       ) : (
-        <div className="empty">
-          <strong>Nenhum pipeline</strong>
-          <span>Crie o primeiro fluxo de trabalho.</span>
-        </div>
+        <>
+          <div className="empty">
+            <strong>Nenhum pipeline</strong>
+            <span>
+              Crie o primeiro fluxo de trabalho ou comece com o modelo padrão de escritório.
+            </span>
+            {canManage && (
+              <button
+                type="button"
+                className="primary"
+                disabled={busy}
+                onClick={() =>
+                  void perform(
+                    () =>
+                      api('/pipelines', {
+                        method: 'POST',
+                        body: JSON.stringify(DEFAULT_LEGAL_PIPELINE),
+                      }),
+                    'Fluxo jurídico padrão criado com 5 etapas.',
+                  )
+                }
+              >
+                Criar fluxo jurídico padrão
+              </button>
+            )}
+          </div>
+          <ListExamplePreview
+            headline="Exemplos de fluxos que você pode configurar"
+            caption="Cada fluxo organiza os cartões em colunas nas telas de Processos, CRM e Cobrança."
+            guide={PIPELINE_GUIDE}
+            items={PIPELINE_EXAMPLES}
+          />
+        </>
       )}
     </section>
   );

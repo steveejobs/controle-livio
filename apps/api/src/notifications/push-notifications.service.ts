@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable, Logger, ConflictException } from '@nestjs/common';
+import { Injectable, Logger, ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ApiEnvironment, AuthenticatedActor } from '@livio/shared';
 import webPush from 'web-push';
@@ -37,21 +37,25 @@ export class PushNotificationsService {
     if (!this.vapidConfiguration())
       throw new ConflictException('As notificações deste navegador ainda não estão configuradas');
 
-    await this.prisma.webPushSubscription.upsert({
-      where: { endpoint: input.endpoint },
-      create: {
-        organizationId: actor.organizationId,
-        userId: actor.userId,
-        endpoint: input.endpoint,
-        p256dh: input.keys.p256dh,
-        auth: input.keys.auth,
-      },
-      update: {
-        organizationId: actor.organizationId,
-        userId: actor.userId,
-        p256dh: input.keys.p256dh,
-        auth: input.keys.auth,
-      },
+    const owner = {
+      organizationId: actor.organizationId,
+      userId: actor.userId,
+      endpoint: input.endpoint,
+    };
+    const keys = { p256dh: input.keys.p256dh, auth: input.keys.auth };
+    await this.prisma.$transaction(async (transaction) => {
+      const created = await transaction.webPushSubscription.createMany({
+        data: { ...owner, ...keys },
+        skipDuplicates: true,
+      });
+      if (created.count) return;
+
+      const renewed = await transaction.webPushSubscription.updateMany({
+        where: owner,
+        data: keys,
+      });
+      if (!renewed.count)
+        throw new ConflictException('Este dispositivo já está vinculado a outra conta');
     });
     return { enabled: true };
   }
@@ -61,6 +65,18 @@ export class PushNotificationsService {
       where: { organizationId: actor.organizationId, userId: actor.userId, endpoint },
     });
     return { enabled: false };
+  }
+
+  async test(actor: AuthenticatedActor) {
+    if (!this.vapidConfiguration())
+      throw new ConflictException('As notificações ainda não foram configuradas');
+    const result = await this.notifyUsers(actor.organizationId, [actor.userId], {
+      title: 'Notificação de teste do Lívio',
+      body: 'Se você recebeu este aviso, as notificações estão ativas neste dispositivo.',
+    });
+    if (!result.sent)
+      throw new ServiceUnavailableException('Não foi possível entregar a notificação de teste');
+    return result;
   }
 
   async notifyUsers(

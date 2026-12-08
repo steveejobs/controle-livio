@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { PRODUCT_NAME } from '../lib/product-brand';
 import { markPwaInstalled, takeInstallPrompt, usePwaInstall } from '../lib/pwa-install';
 
 function installInstructions(): { title: string; steps: string[] } {
@@ -12,7 +13,7 @@ function installInstructions(): { title: string; steps: string[] } {
       steps: [
         'Abra este site no Safari.',
         'Toque em Compartilhar e escolha “Adicionar à Tela de Início”.',
-        'Confirme em Adicionar para abrir o Lívio como aplicativo.',
+        'Confirme em Adicionar.',
       ],
     };
   }
@@ -22,7 +23,7 @@ function installInstructions(): { title: string; steps: string[] } {
       steps: [
         'Abra este site no Chrome.',
         'Toque no menu ⋮ e escolha “Instalar app” ou “Adicionar à tela inicial”.',
-        'Confirme a instalação para criar o atalho do Lívio.',
+        'Confirme a instalação.',
       ],
     };
   }
@@ -31,7 +32,7 @@ function installInstructions(): { title: string; steps: string[] } {
     steps: [
       'Abra este site no Chrome ou Edge.',
       'Use o ícone de instalação na barra de endereço ou o menu do navegador.',
-      'Confirme para adicionar o Lívio aos seus aplicativos.',
+      'Confirme a instalação.',
     ],
   };
 }
@@ -86,14 +87,13 @@ export function InstallAppButton({ className = 'secondary' }: { className?: stri
             ×
           </button>
         </form>
-        <p className="auth-eyebrow">Acesso rápido</p>
         <h2 id="install-title">
-          {installed ? 'Lívio instalado' : 'Adicione o Lívio ao seu dispositivo'}
+          {installed ? `${PRODUCT_NAME} instalado` : `Instalar ${PRODUCT_NAME}`}
         </h2>
         <p>
           {installed
-            ? 'Procure por Lívio na tela inicial ou na lista de aplicativos.'
-            : 'O Lívio pode ser instalado pelo navegador e ficará disponível como um aplicativo.'}
+            ? `Procure por ${PRODUCT_NAME} na tela inicial ou na lista de aplicativos.`
+            : 'Siga as instruções do seu navegador.'}
         </p>
         {error && (
           <p className="notice notice-error" role="alert">
