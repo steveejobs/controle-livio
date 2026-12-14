@@ -1,37 +1,23 @@
-import { existsSync, readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
-import { parseEnv } from 'node:util';
+import { loadLocalEnvironment, validateOperation } from './safety.mjs';
 
-for (const file of ['.env', '.env.infrastructure']) {
-  if (!existsSync(file)) continue;
-  for (const [key, value] of Object.entries(parseEnv(readFileSync(file, 'utf8')))) {
-    process.env[key] ??= value;
-  }
-}
-
-const apply = process.argv.includes('--apply');
-const projectRef = process.env.SUPABASE_PROJECT_REF;
-const confirmation = process.argv
-  .find((arg) => arg.startsWith('--confirm-project='))
-  ?.split('=')[1];
-if (!['development', 'test', 'staging'].includes(process.env.SUPABASE_ENVIRONMENT)) {
-  throw new Error('Esta ferramenta aceita apenas desenvolvimento/homologação.');
-}
-if (apply && (!confirmation || confirmation !== projectRef)) {
-  throw new Error(
-    'Aplicar exige --confirm-project igual ao projeto de desenvolvimento confirmado.',
-  );
-}
-const directUrl = process.env.DIRECT_URL;
+const args = process.argv.slice(2);
+const projectRef = loadLocalEnvironment().SUPABASE_PROJECT_REF;
+const apply = args.includes('--apply');
+const confirmations = args.filter((arg) => arg.startsWith('--confirm-project='));
 if (
-  !directUrl ||
-  new URL(directUrl).port === '6543' ||
-  !directUrl.includes(projectRef ?? 'invalid')
+  args.some((arg) => arg !== '--apply' && !arg.startsWith('--confirm-project=')) ||
+  args.filter((arg) => arg === '--apply').length > 1 ||
+  confirmations.length > 1
 ) {
-  throw new Error(
-    'Configure DIRECT_URL do pooler de sessão do projeto confirmado, sem porta 6543.',
-  );
+  throw new Error('Operacao bloqueada: argumentos nao permitidos.');
 }
+const confirmation = confirmations[0]?.slice('--confirm-project='.length);
+if ((apply || confirmations.length) && (!confirmation || confirmation !== projectRef)) {
+  throw new Error('Aplicar exige --confirm-project igual ao projeto confirmado.');
+}
+validateOperation('remote-migrate', process.env);
+const directUrl = process.env.DIRECT_URL;
 
 const privateValues = Object.entries(process.env)
   .filter(
@@ -64,7 +50,6 @@ async function run(args) {
   });
 }
 
-await run(['tools/supabase/safety.mjs', 'remote-migrate']);
 await run([
   'node_modules/supabase/dist/supabase.js',
   'db',

@@ -108,3 +108,9 @@ Em falha de inicialização ou de fluxos críticos, mantenha o alias anterior. S
 ## Estado atual
 
 Publicação autorizada e efetivada em 22/11/2026. API, web e scanner chegaram a READY e foram promovidos aos domínios públicos. API live/ready 200, clients sem login 401, web/reset/worker 200 e CORS 204; o navegador real verificou o formulário em 360/1280 px sem overflow ou erros JavaScript. Identidades dos deployments e limites da homologação estão em [PROJECT_CONTEXT.md](../PROJECT_CONTEXT.md). A jornada autenticada com dados reais não foi executada nesta publicação; as jornadas completas de negócio usam CI isolada. Não desativar o scanner para contornar um gate futuro.
+
+### Operações administrativas do Supabase
+
+A identificação do destino usa o projeto confirmado e os hosts/usuários reais das URLs, não uma ocorrência textual da referência. O projeto que atende produção continua protegido mesmo quando um arquivo local o classifica como development. As ferramentas de conveniência não autorizam operações no projeto protegido, inclusive com ALLOW_PRODUCTION_MIGRATION. A aplicação nele exige procedimento separado, autorização explícita, backup verificado, conferência do delta e evidência de homologação.
+
+Para um projeto isolado e autorizado, configure SUPABASE_LOCAL=false, SUPABASE_ENVIRONMENT, SUPABASE_PROJECT_REF, CONFIRM_SUPABASE_PROJECT_REF, SUPABASE_URL, DATABASE_URL e DIRECT_URL coerentes. DIRECT_URL deve usar a conexão de sessão (porta 5432), nunca a porta de transação. A preparação é `node tools/supabase/migrate.mjs` (dry-run); a aplicação, somente depois de autorizada, é `npm run db:migrate:deploy -- --confirm-project=<ref>`. Não há dependência de um vínculo CLI possivelmente desatualizado. Argumentos que substituem o destino são rejeitados. Os comandos locais legados ficam restritos ao loopback e não aceitam argumentos extras; não são parte da entrega e não devem ser executados sobre dados persistentes.

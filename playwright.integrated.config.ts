@@ -15,6 +15,7 @@ export default defineConfig({
     : 'integrated-test-results',
   reporter: [
     ['list'],
+    ['./tools/qa/integrated-progress-reporter.mjs'],
     [
       'json',
       {

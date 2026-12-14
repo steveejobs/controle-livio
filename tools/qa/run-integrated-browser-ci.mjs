@@ -1,4 +1,5 @@
 import {
+  appendFileSync,
   createWriteStream,
   existsSync,
   mkdirSync,
@@ -12,6 +13,7 @@ import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { runBoundedCommand } from './bounded-ci-command.mjs';
 
 const root = process.cwd();
 const loopbackHosts = new Set(['127.0.0.1', 'localhost', '::1']);
@@ -193,39 +195,45 @@ function sanitize(value) {
     .replace(/(service_role_key|anon_key|jwt_secret|database_url)=([^\s"']+)/gi, '$1=[REDACTED]');
 }
 
-function execute(command, args, env, cwd = root) {
-  return new Promise((resolvePromise, rejectPromise) => {
-    const child = spawn(command, args, {
-      cwd,
-      env,
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.setEncoding('utf8').on('data', (chunk) => (stdout += chunk));
-    child.stderr.setEncoding('utf8').on('data', (chunk) => (stderr += chunk));
-    child.once('error', rejectPromise);
-    child.once('close', (code, signal) => {
-      const rendered = sanitize(`${stdout}${stderr}`);
-      if (rendered.trim())
-        process.stdout.write(rendered.endsWith('\n') ? rendered : `${rendered}\n`);
-      if (code === 0) resolvePromise();
-      else
-        rejectPromise(
-          new Error(`${command} finalizou com código ${code ?? signal ?? 'desconhecido'}.`),
-        );
-    });
+const integratedDeadline = performance.now() + 44 * 60_000;
+
+function recordProgress(event) {
+  const entry = { at: new Date().toISOString(), ...event };
+  const line = JSON.stringify(entry);
+  appendFileSync(output('integrated-progress.jsonl'), line + '\n', 'utf8');
+  console.log('[integrated-progress] ' + line);
+}
+
+function execute(command, args, env, label, maxMs) {
+  const remaining = Math.floor(integratedDeadline - performance.now());
+  if (remaining <= 0) {
+    recordProgress({ event: 'budget-exhausted', stage: label });
+    stop('Orçamento global da homologação integrada esgotado.');
+  }
+  return runBoundedCommand({
+    command,
+    args,
+    env,
+    cwd: root,
+    label,
+    timeoutMs: Math.min(maxMs, remaining),
+    sanitize,
+    onEvent: recordProgress,
+    writeOutput: (value) => process.stdout.write(value),
   });
 }
 
 function attachLog(child, path) {
   const stream = createWriteStream(path, { flags: 'w' });
-  const finished = new Promise((resolvePromise) => stream.once('finish', resolvePromise));
+  const finished = new Promise((resolvePromise) => {
+    stream.once('finish', () => resolvePromise(true));
+    stream.once('error', () => resolvePromise(false));
+  });
   child.stdout.pipe(stream, { end: false });
   child.stderr.pipe(stream, { end: false });
   child.once('close', () => stream.end());
-  return finished;
+  child.once('error', () => stream.end());
+  return { finished, stream };
 }
 
 function startService(entry, args, env, path, cwd = root) {
@@ -236,7 +244,9 @@ function startService(entry, args, env, path, cwd = root) {
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.logFinished = attachLog(child, path);
+  const log = attachLog(child, path);
+  child.logFinished = log.finished;
+  child.logStream = log.stream;
   return child;
 }
 
@@ -257,29 +267,44 @@ async function waitFor(url, ready) {
 }
 
 function signalGroup(child, signal) {
-  if (!child?.pid || child.exitCode !== null) return;
+  if (!child?.pid) return;
   try {
     process.kill(-child.pid, signal);
   } catch {
     try {
-      child.kill(signal);
+      if (child.exitCode === null && child.signalCode === null) child.kill(signal);
     } catch {
-      // The process can exit between the state check and the signal.
+      // The owned process/group may already have exited.
     }
+  }
+}
+
+async function waitForLog(child, ms) {
+  let timer;
+  try {
+    return await Promise.race([
+      child.logFinished,
+      new Promise((resolvePromise) => {
+        timer = setTimeout(() => resolvePromise(false), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
 async function stopChild(child) {
   if (!child) return;
-  if (child.exitCode === null) {
-    signalGroup(child, 'SIGTERM');
-    await Promise.race([
-      new Promise((resolvePromise) => child.once('close', resolvePromise)),
-      new Promise((resolvePromise) => setTimeout(resolvePromise, 8_000)),
-    ]);
-    if (child.exitCode === null) signalGroup(child, 'SIGKILL');
-  }
-  await child.logFinished;
+  if (child.exitCode === null && child.signalCode === null) signalGroup(child, 'SIGTERM');
+  if (await waitForLog(child, 8_000)) return;
+  signalGroup(child, 'SIGKILL');
+  if (await waitForLog(child, 5_000)) return;
+  // Never wait indefinitely for a descendant retaining the output pipe.
+  child.stdout.destroy();
+  child.stderr.destroy();
+  child.logStream.end();
+  child.unref();
+  stop('Encerramento de serviço local incompleto; a homologação foi bloqueada.');
 }
 
 function parseJsonLines(text, eventName) {
@@ -414,7 +439,14 @@ async function runPlaywrightSuite(reportName, grep) {
   ];
   if (grep) args.push('--grep', grep);
   try {
-    await execute(process.execPath, args, testEnv);
+    await execute(
+      process.execPath,
+      args,
+      testEnv,
+      reportName.includes('focused') ? 'browser-focused' : 'browser-full',
+      (reportName.includes('focused') ? 12 : 32) * 60_000,
+    );
+    if (!existsSync(reportRawPath)) stop('Relatório Playwright ausente após execução concluída.');
   } finally {
     sanitizePlaywrightReport(reportRawPath, reportName);
   }
@@ -442,10 +474,14 @@ function startIntegratedServices(runLabel) {
 }
 
 async function stopIntegratedServices() {
-  await stopChild(web);
-  await stopChild(api);
+  const results = await Promise.allSettled([stopChild(web), stopChild(api)]);
   web = undefined;
   api = undefined;
+  if (results.some((result) => result.status === 'rejected')) {
+    runFailed = true;
+    recordProgress({ event: 'cleanup-failed', stage: 'services' });
+    stop('Encerramento dos serviços integrados não comprovado.');
+  }
 }
 
 async function resetDisposableStackBetweenSuites() {
@@ -454,7 +490,13 @@ async function resetDisposableStackBetweenSuites() {
   const database = localUrl('DATABASE_URL', ['postgres:', 'postgresql:']);
   if (!loopbackHosts.has(database.hostname))
     stop('Rate-limit isolation reset refused a database outside runner loopback.');
-  await execute('npx', ['supabase', '--yes', 'db', 'reset', '--local'], runnerEnv);
+  await execute(
+    'npx',
+    ['supabase', '--yes', 'db', 'reset', '--local'],
+    runnerEnv,
+    'disposable-reset',
+    5 * 60_000,
+  );
   writeFileSync(
     output('rate-limit-isolation.json'),
     `${JSON.stringify(
@@ -484,7 +526,7 @@ try {
   console.log(
     'Building API and web with loopback public configuration; server credentials are withheld.',
   );
-  await execute('npm', ['run', 'build'], buildEnv);
+  await execute('npm', ['run', 'build'], buildEnv, 'integrated-build', 8 * 60_000);
 
   console.log('Building API and web for the real local Auth/API/DB/Storage stack.');
   for (const [reportName, grep] of [
@@ -520,8 +562,14 @@ try {
   runFailed = true;
   console.error(sanitize(error instanceof Error ? error.message : 'Falha integrada sem detalhe.'));
 } finally {
-  await stopIntegratedServices();
-  writeSanitizedLogs();
+  try {
+    await stopIntegratedServices();
+  } catch (error) {
+    runFailed = true;
+    console.error(sanitize(error instanceof Error ? error.message : 'Falha de encerramento.'));
+  } finally {
+    writeSanitizedLogs();
+  }
 }
 
 let browserMetrics = {};

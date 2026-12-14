@@ -45,6 +45,8 @@ jobs:
       - run: npm run typecheck
       - name: Verify production deployment rejects missing scanner configuration
         run: node --test tools/release/verify-environment.test.mjs
+      - name: Verify administrative guards and bounded CI diagnostics
+        run: node --test tools/supabase/safety.test.mjs tools/qa/bounded-ci-command.test.mjs
       - run: npm test
       - run: npm run db:validate
       - run: npm run build
@@ -74,7 +76,8 @@ jobs:
     # Run against the disposable local stack for PRs, main and the authorized validation branch.
     if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/validation/gha-ci-20261029' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # Preserve a separate window for evidence upload and teardown after bounded journeys.
+    timeout-minutes: 65
     env:
       CLAMAV_HOST: 127.0.0.1
       CLAMAV_PORT: '13310'
@@ -112,6 +115,7 @@ jobs:
         run: node tools/qa/verify-smtp-capture-ci.mjs
       - name: Run authenticated browser and workflow journeys
         if: ${{ always() && steps.supabase-start.outcome == 'success' && steps.clamav-start.outcome == 'success' }}
+        timeout-minutes: 50
         run: node tools/qa/run-integrated-browser-ci.mjs
       - name: Verify scanner timeout and unavailable fail-closed behavior
         if: ${{ always() && steps.clamav-start.outcome == 'success' }}
@@ -130,6 +134,7 @@ jobs:
           path: |
             ${{ runner.temp }}/livio-integrated-artifacts/ci-prebuilt-*
             ${{ runner.temp }}/livio-integrated-artifacts/integrated-metrics.json
+            ${{ runner.temp }}/livio-integrated-artifacts/integrated-progress.jsonl
             ${{ runner.temp }}/livio-integrated-artifacts/browser-navigation-metrics.json
             ${{ runner.temp }}/livio-integrated-artifacts/browser-navigation-metrics-*.json
             ${{ runner.temp }}/livio-integrated-artifacts/two-session-navigation-metrics.json
