@@ -1,0 +1,205 @@
+[
+  {
+    "id": "AV-RG-01",
+    "type": "RG",
+    "quality": "legible",
+    "angle": -9,
+    "layout": "stacked",
+    "text": "CARTEIRA DE IDENTIDADE\nNOME COMPLETO: PESSOA FICTICIA ORION\nREGISTRO GERAL\nSP-2345678\nCPF: 111.444.777-35\nNASCIMENTO: 18/11/1987\nSSP/SP",
+    "expected": {
+      "name": "PESSOA FICTICIA ORION",
+      "rg": "SP-2345678",
+      "cpf": "11144477735",
+      "birthDate": "1987-11-18",
+      "issuingAuthority": "SSP/SP"
+    }
+  },
+  {
+    "id": "AV-RG-02",
+    "type": "RG",
+    "quality": "legible",
+    "angle": 16,
+    "layout": "spaced",
+    "text": "CARTEIRA DE IDENTIDADE\nREGISTRO GERAL: 78.901.234-X\nORGAO EMISSOR: IFP/RJ\nNOME: PESSOA FICTICIA POLARIS\nCPF: 123.456.789-09\nDATA DE NASCIMENTO: 09/03/1988",
+    "expected": {
+      "name": "PESSOA FICTICIA POLARIS",
+      "rg": "78.901.234-X",
+      "cpf": "12345678909",
+      "birthDate": "1988-03-09",
+      "issuingAuthority": "IFP/RJ"
+    }
+  },
+  {
+    "id": "AV-RG-03",
+    "type": "RG",
+    "quality": "legible",
+    "angle": 0,
+    "layout": "twoSides",
+    "text": "CARTEIRA DE IDENTIDADE\nNOME: PESSOA FICTICIA VEGA\nCPF: 111.444.777-35\nREGISTRO GERAL: MG-7891234\nDATA DE NASCIMENTO: 14/01/1979\nSESP/PR",
+    "expected": {
+      "name": "PESSOA FICTICIA VEGA",
+      "rg": "MG-7891234",
+      "cpf": "11144477735",
+      "birthDate": "1979-01-14",
+      "issuingAuthority": "SESP/PR"
+    }
+  },
+  {
+    "id": "AV-CIN-01",
+    "type": "CIN",
+    "quality": "legible",
+    "angle": -90,
+    "layout": "stacked",
+    "text": "CARTEIRA DE IDENTIDADE NACIONAL\nNOME / NAME\nPESSOA FICTICIA ALCIONE\nREGISTRO GERAL - CPF / PERSONAL NUMBER\n111.444.777-35\nDATA DE NASCIMENTO: 11/12/1982",
+    "expected": {
+      "name": "PESSOA FICTICIA ALCIONE",
+      "cpf": "11144477735",
+      "birthDate": "1982-12-11"
+    }
+  },
+  {
+    "id": "AV-CIN-02",
+    "type": "CIN",
+    "quality": "legible",
+    "angle": 0,
+    "layout": "spaced",
+    "text": "CARTEIRA DE IDENTIDADE NACIONAL\nNOME: PESSOA FICTICIA ATLAS\nREGISTRO GERAL - CPF: 123.456.789-09\nDATA DE NASCIMENTO\n02/09/1996\nNOME SOCIAL: PESSOA FICTICIA AUXILIAR",
+    "expected": { "name": "PESSOA FICTICIA ATLAS", "cpf": "12345678909", "birthDate": "1996-09-02" }
+  },
+  {
+    "id": "AV-CIN-03",
+    "type": "CIN",
+    "quality": "legible",
+    "angle": 90,
+    "layout": "stacked",
+    "text": "CARTEIRA DE IDENTIDADE NACIONAL\nNOME: PESSOA FICTICIA HELIOS\nCPF: 123.456.789-09\nNASCIMENTO: 23/08/1991",
+    "expected": {
+      "name": "PESSOA FICTICIA HELIOS",
+      "cpf": "12345678909",
+      "birthDate": "1991-08-23"
+    }
+  },
+  {
+    "id": "AV-CNH-01",
+    "type": "CNH",
+    "quality": "legible",
+    "angle": 0,
+    "layout": "stacked",
+    "text": "CARTEIRA NACIONAL DE HABILITAÇÃO\n2. NOME E SOBRENOME\nPESSOA FICTICIA NIVALDO\n3. DATA, LOCAL E UF DE NASCIMENTO\n21/04/1976\nCPF: 111.444.777-35\nREGISTRO CNH: 32123456789\nVALIDADE: 02/10/2030",
+    "expected": {
+      "name": "PESSOA FICTICIA NIVALDO",
+      "cpf": "11144477735",
+      "birthDate": "1976-04-21"
+    }
+  },
+  {
+    "id": "AV-CNH-02",
+    "type": "CNH",
+    "quality": "legible",
+    "angle": 180,
+    "layout": "spaced",
+    "text": "CARTEIRA NACIONAL DE HABILITAÇÃO\nNOME E SOBRENOME: PESSOA FICTICIA ADA\nDATA, LOCAL E UF DE NASCIMENTO: 03/02/1985\nCPF: 123.456.789-09\nREGISTRO CNH: 99987654321\nCATEGORIA: AB",
+    "expected": { "name": "PESSOA FICTICIA ADA", "cpf": "12345678909", "birthDate": "1985-02-03" }
+  },
+  {
+    "id": "AV-CNH-03",
+    "type": "CNH",
+    "quality": "legible",
+    "angle": 0,
+    "layout": "stacked",
+    "text": "CARTEIRA NACIONAL DE HABILITAÇÃO\nNOME E SOBRENOME: PESSOA FICTICIA GABRIEL\nCPF: 111.444.777-35\nNASC. 04/10/1992\nREGISTRO CNH: 56812345678",
+    "expected": {
+      "name": "PESSOA FICTICIA GABRIEL",
+      "cpf": "11144477735",
+      "birthDate": "1992-10-04"
+    }
+  },
+  {
+    "id": "AV-CPF-01",
+    "type": "CPF",
+    "quality": "legible",
+    "angle": 0,
+    "layout": "spaced",
+    "text": "CADASTRO DE PESSOAS FÍSICAS\nNÚMERO DE INSCRIÇÃO: 111.444.777-35\nNOME: PESSOA FICTICIA MARINA\nNASCIMENTO: 14/09/1998",
+    "expected": {
+      "name": "PESSOA FICTICIA MARINA",
+      "cpf": "11144477735",
+      "birthDate": "1998-09-14"
+    }
+  },
+  {
+    "id": "AV-CPF-02",
+    "type": "CPF",
+    "quality": "legible",
+    "angle": 0,
+    "layout": "stacked",
+    "text": "CARTÃO DO CPF\nNÚMERO DE INSCRIÇÃO\n123.456.789-09\nNOME COMPLETO: PESSOA FICTICIA ION\nNASCIMENTO: 05/04/1994",
+    "expected": { "name": "PESSOA FICTICIA ION", "cpf": "12345678909", "birthDate": "1994-04-05" }
+  },
+  {
+    "id": "AV-CPF-03",
+    "type": "CPF",
+    "quality": "legible",
+    "angle": 0,
+    "layout": "spaced",
+    "text": "CARTÃO DO CPF\nCPF: 123.456.789-00\nNOME: PESSOA FICTICIA LUISA",
+    "expected": { "name": "PESSOA FICTICIA LUISA" }
+  },
+  {
+    "id": "AV-RG-04",
+    "type": "RG",
+    "quality": "degraded",
+    "angle": 0,
+    "layout": "stacked",
+    "degradation": "lowResolution",
+    "text": "CARTEIRA DE IDENTIDADE\nNOME: PESSOA FICTICIA ROMULO\nRG: MG-8239564\nCPF: 123.456.789-09\nNASCIMENTO: 06/07/1983\nSSP/MG",
+    "expected": {
+      "name": "PESSOA FICTICIA ROMULO",
+      "rg": "MG-8239564",
+      "cpf": "12345678909",
+      "birthDate": "1983-07-06",
+      "issuingAuthority": "SSP/MG"
+    }
+  },
+  {
+    "id": "AV-CPF-04",
+    "type": "CPF",
+    "quality": "degraded",
+    "angle": 0,
+    "layout": "spaced",
+    "degradation": "reflection",
+    "text": "CARTÃO DO CPF\nCPF: 111.444.777-35\nNOME: PESSOA FICTICIA AURORA\nNASCIMENTO: 12/09/1995",
+    "expected": {
+      "name": "PESSOA FICTICIA AURORA",
+      "cpf": "11144477735",
+      "birthDate": "1995-09-12"
+    }
+  },
+  {
+    "id": "AV-EMP-01",
+    "type": "UNSUPPORTED",
+    "quality": "outOfScope",
+    "angle": 0,
+    "layout": "stacked",
+    "text": "CADASTRO NACIONAL DA PESSOA JURÍDICA\nCNPJ: 11.222.333/0001-81\nNOME: SOCIEDADE FICTICIA DEMONSTRACAO",
+    "expected": {}
+  },
+  {
+    "id": "AV-CONTRATO-01",
+    "type": "UNSUPPORTED",
+    "quality": "outOfScope",
+    "angle": 0,
+    "layout": "spaced",
+    "text": "CONTRATO DE TESTE\nNOME: PESSOA FICTICIA PARTE\nCPF: 111.444.777-35\nANEXO CRIADO PARA ENSAIO",
+    "expected": {}
+  },
+  {
+    "id": "AV-PROCURACAO-01",
+    "type": "UNSUPPORTED",
+    "quality": "outOfScope",
+    "angle": 0,
+    "layout": "stacked",
+    "text": "PROCURAÇÃO DE TESTE\nNOME: PESSOA FICTICIA OUTORGANTE\nCPF: 123.456.789-09\nDOCUMENTO CRIADO PARA ENSAIO",
+    "expected": {}
+  }
+]

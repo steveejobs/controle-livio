@@ -1,20 +1,20 @@
-type ProductBrandProps = {
-  compact?: boolean;
-  inverse?: boolean;
-};
+import Image from 'next/image';
+import { PRODUCT_MARK, PRODUCT_NAME, PRODUCT_SUBTITLE } from '../lib/product-brand';
 
-export function ProductBrand({ compact = false, inverse = false }: ProductBrandProps) {
+export function ProductBrand({ inverse = false }: { inverse?: boolean }) {
   return (
-    <div
-      className={`product-brand${compact ? ' product-brand--compact' : ''}${inverse ? ' product-brand--inverse' : ''}`}
-      aria-label="Controle Financeiro Lívio"
-    >
-      <span className="product-brand__mark" aria-hidden="true">
-        L
-      </span>
+    <div className={`product-brand${inverse ? ' product-brand--inverse' : ''}`}>
+      <Image
+        className="product-brand__mark"
+        src={PRODUCT_MARK}
+        alt=""
+        width={48}
+        height={48}
+        unoptimized
+      />
       <span className="product-brand__copy">
-        <strong>Lívio</strong>
-        <small>{compact ? 'Financeiro' : 'Controle Financeiro'}</small>
+        <strong>{PRODUCT_NAME}</strong>
+        <small>{PRODUCT_SUBTITLE}</small>
       </span>
     </div>
   );

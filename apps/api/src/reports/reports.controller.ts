@@ -11,6 +11,8 @@ import { CsvExportService } from './csv-export.service';
 import {
   reportNameSchema,
   reportRangeSchema,
+  reportPageQuerySchema,
+  type ReportPageQuery,
   type ReportName,
   type ReportRange,
 } from './report.schemas';
@@ -69,6 +71,18 @@ export class ReportsController {
   ) {
     return this.reports.cashForecast(actor);
   }
+  @Get('cash-flow') @RequirePermission('reports:view') cashFlow(
+    @CurrentActor() actor: AuthenticatedActor,
+    @Query(new ZodValidationPipe(reportRangeSchema)) range: ReportRange,
+  ) {
+    return this.reports.cashFlow(actor, range);
+  }
+  @Get('cash-flow-by-client') @RequirePermission('reports:view') cashFlowByClient(
+    @CurrentActor() actor: AuthenticatedActor,
+    @Query(new ZodValidationPipe(reportRangeSchema)) range: ReportRange,
+  ) {
+    return this.reports.cashFlowByClient(actor, range);
+  }
   @Get('partial-payments') @RequirePermission('reports:view') partial(
     @CurrentActor() actor: AuthenticatedActor,
   ) {
@@ -100,6 +114,30 @@ export class ReportsController {
     return this.reports.reconciliation(actor);
   }
 
+  @Get(':report/page')
+  @RequirePermission('reports:view')
+  async page(
+    @CurrentActor() actor: AuthenticatedActor,
+    @Param('report', new ZodValidationPipe(reportNameSchema)) report: ReportName,
+    @Query(new ZodValidationPipe(reportPageQuerySchema)) query: ReportPageQuery,
+  ) {
+    const ranged = [
+      'receivables-due',
+      'received',
+      'accrual',
+      'cash-flow',
+      'cash-flow-by-client',
+    ].includes(report);
+    const range =
+      query.from && query.to
+        ? { from: query.from, to: query.to, groupBy: query.groupBy }
+        : undefined;
+    if (range && !reportRangeSchema.safeParse(range).success)
+      throw new BadRequestException('Período inválido');
+    if (ranged && !range) throw new BadRequestException('Relatório exige from e to');
+    return this.reports.page(actor, report, query.page, query.pageSize, range);
+  }
+
   @Get(':report/export.csv')
   @ApiProduces('text/csv')
   @RequirePermission('reports:export')
@@ -115,7 +153,14 @@ export class ReportsController {
       query.from && query.to
         ? { from: query.from, to: query.to, groupBy: query.groupBy }
         : undefined;
-    if (['receivables-due', 'received', 'accrual'].includes(report) && !range)
+    if (range && !reportRangeSchema.safeParse(range).success)
+      throw new BadRequestException('Período inválido');
+    if (
+      ['receivables-due', 'received', 'accrual', 'cash-flow', 'cash-flow-by-client'].includes(
+        report,
+      ) &&
+      !range
+    )
       throw new BadRequestException('Relatório exige from e to');
     const result = await this.reports.run(actor, report, range);
     response.setHeader('Content-Type', 'text/csv; charset=utf-8');

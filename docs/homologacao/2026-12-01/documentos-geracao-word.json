@@ -1,0 +1,116 @@
+[
+  {
+    "file": "contrato_honorarios-company.docx",
+    "wordPages": 3,
+    "wordVersion": "16.0",
+    "textLength": 3359,
+    "previewSha256": "f9eb79c97982d0997f131cc2c1138614f41ad3c2ca60c2cfe32545af09aa72b2",
+    "textRunsPerPage": [
+      {
+        "number": 1,
+        "count": 174,
+        "fonts": ["monospace", "monospace", "sans-serif", "sans-serif"]
+      },
+      {
+        "number": 2,
+        "count": 197,
+        "fonts": ["monospace", "sans-serif", "monospace"]
+      },
+      {
+        "number": 3,
+        "count": 14,
+        "fonts": ["monospace"]
+      }
+    ]
+  },
+  {
+    "file": "contrato_honorarios-person.docx",
+    "wordPages": 3,
+    "wordVersion": "16.0",
+    "textLength": 3258,
+    "previewSha256": "ab93e1c3343e512521399bbad77d0a2d4b55d20554df5644a780d66bba9eaaf0",
+    "textRunsPerPage": [
+      {
+        "number": 1,
+        "count": 214,
+        "fonts": ["monospace", "monospace", "sans-serif", "sans-serif"]
+      },
+      {
+        "number": 2,
+        "count": 171,
+        "fonts": ["monospace", "monospace", "sans-serif"]
+      },
+      {
+        "number": 3,
+        "count": 10,
+        "fonts": ["monospace"]
+      }
+    ]
+  },
+  {
+    "file": "hipossuficiencia-company.docx",
+    "wordPages": 1,
+    "wordVersion": "16.0",
+    "textLength": 903,
+    "previewSha256": "afd1c2b13f1f35906a4ade9800229908089e1bc070279a747782655b020642cb",
+    "textRunsPerPage": [
+      {
+        "number": 1,
+        "count": 79,
+        "fonts": ["monospace", "monospace"]
+      }
+    ]
+  },
+  {
+    "file": "hipossuficiencia-person.docx",
+    "wordPages": 1,
+    "wordVersion": "16.0",
+    "textLength": 802,
+    "previewSha256": "cc2b0d3cc70789b2ac9b53b01fcc730864392e1509432f46ade22c971ac0ec35",
+    "textRunsPerPage": [
+      {
+        "number": 1,
+        "count": 86,
+        "fonts": ["monospace", "monospace"]
+      }
+    ]
+  },
+  {
+    "file": "procuracao-company.docx",
+    "wordPages": 2,
+    "wordVersion": "16.0",
+    "textLength": 1551,
+    "previewSha256": "07727b512d621d56f82d0d6a8a640a8d3208e211e6da8c39f63ea3a4e615aeba",
+    "textRunsPerPage": [
+      {
+        "number": 1,
+        "count": 131,
+        "fonts": ["monospace", "monospace"]
+      },
+      {
+        "number": 2,
+        "count": 11,
+        "fonts": ["monospace", "monospace"]
+      }
+    ]
+  },
+  {
+    "file": "procuracao-person.docx",
+    "wordPages": 2,
+    "wordVersion": "16.0",
+    "textLength": 1450,
+    "previewSha256": "7f110059ad6bd0e9190cf760bfa5aa66820db72d4b5c3b4ad062ad7c85c67dee",
+    "textRunsPerPage": [
+      {
+        "number": 1,
+        "count": 137,
+        "fonts": ["monospace", "monospace"]
+      },
+      {
+        "number": 2,
+        "count": 11,
+        "fonts": ["monospace", "monospace"]
+      }
+    ]
+  }
+]

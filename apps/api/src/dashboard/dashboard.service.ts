@@ -13,6 +13,7 @@ export interface DashboardSummary {
   bucket: 'month' | 'year';
   monthlyReceivables: Array<{
     month: string;
+    currency: string;
     dueAmount: string;
     receivedAmount: string;
     outstandingAmount: string;
@@ -21,8 +22,13 @@ export interface DashboardSummary {
   generatedAt: string;
 }
 
-type MonthlyRow = {
+type SummaryRow = {
+  active_clients: number;
+  active_matters: number;
+  overdue_receivables: number;
+  open_tasks: number;
   month: Date;
+  currency: string;
   due_amount: Prisma.Decimal;
   received_amount: Prisma.Decimal;
   outstanding_amount: Prisma.Decimal;
@@ -45,27 +51,34 @@ export class DashboardService {
       ? Prisma.empty
       : Prisma.sql`AND i.due_date >= date_trunc('month', CURRENT_DATE)
           AND i.due_date < date_trunc('month', CURRENT_DATE) + ${months} * INTERVAL '1 month'`;
-    const [activeClients, activeMatters, overdueReceivables, openTasks, monthlyReceivables] =
-      await this.prisma.$transaction([
-        this.prisma.client.count({ where: { ...tenant, deletedAt: null } }),
-        this.prisma.matter.count({ where: { ...tenant, deletedAt: null, status: 'ACTIVE' } }),
-        this.prisma.receivable.count({
-          where: {
-            ...tenant,
-            status: { in: ['OPEN', 'PARTIALLY_PAID', 'OVERDUE'] },
-            dueDate: { lt: new Date() },
-          },
-        }),
-        this.prisma.task.count({
-          where: { ...tenant, deletedAt: null, status: { in: ['OPEN', 'IN_PROGRESS', 'BLOCKED'] } },
-        }),
-        this.prisma.$queryRaw<MonthlyRow[]>(Prisma.sql`
-          WITH installments_in_period AS (
-            SELECT i.id, i.organization_id, i.due_date, i.amount
+    const organizationId = tenant.organizationId;
+    const now = new Date();
+    const rows = await this.prisma.$queryRaw<SummaryRow[]>(Prisma.sql`
+          WITH counts AS (
+            SELECT
+              (SELECT COUNT(*)::int FROM public.clients
+                WHERE organization_id = ${organizationId}::uuid AND deleted_at IS NULL) AS active_clients,
+              (SELECT COUNT(*)::int FROM public.matters
+                WHERE organization_id = ${organizationId}::uuid AND deleted_at IS NULL
+                  AND status = 'ACTIVE') AS active_matters,
+              (SELECT COUNT(*)::int FROM public.receivables
+                WHERE organization_id = ${organizationId}::uuid
+                  AND status IN ('OPEN', 'PARTIALLY_PAID', 'OVERDUE')
+                  AND due_date < ${now}::date) AS overdue_receivables,
+              (SELECT COUNT(*)::int FROM public.tasks
+                WHERE organization_id = ${organizationId}::uuid AND deleted_at IS NULL
+                  AND status IN ('OPEN', 'IN_PROGRESS', 'BLOCKED')) AS open_tasks
+          ), installments_in_period AS (
+            SELECT i.id, i.due_date, i.amount, r.currency
             FROM receivable_installments i
+            JOIN receivables r ON r.id = i.receivable_id AND r.organization_id = i.organization_id
             WHERE i.organization_id = ${tenant.organizationId}::uuid
               AND i.status NOT IN ('CANCELLED', 'RENEGOTIATED')
               ${dueDateFilter}
+          ), currencies AS (
+            SELECT DISTINCT currency FROM installments_in_period
+            UNION ALL
+            SELECT 'BRL' WHERE NOT EXISTS (SELECT 1 FROM installments_in_period)
           ), bounds AS (
             SELECT
               CASE WHEN ${allPeriod}
@@ -105,7 +118,7 @@ export class DashboardService {
             SELECT CASE WHEN ${allPeriod}
                 THEN date_trunc('year', i.due_date)::date
                 ELSE date_trunc('month', i.due_date)::date
-              END AS month,
+              END AS month, i.currency,
               SUM(i.amount + COALESCE(a.amount, 0)) AS due_amount,
               SUM(LEAST(COALESCE(p.amount, 0), i.amount + COALESCE(a.amount, 0))) AS received_amount,
               SUM(GREATEST(i.amount + COALESCE(a.amount, 0) - COALESCE(p.amount, 0), 0)) AS outstanding_amount,
@@ -113,28 +126,31 @@ export class DashboardService {
             FROM installments_in_period i
             LEFT JOIN paid p ON p.installment_id = i.id
             LEFT JOIN adjustments a ON a.installment_id = i.id
-            GROUP BY 1
+            GROUP BY 1, i.currency
           )
-          SELECT m.month,
+          SELECT counts.*, m.month, c.currency,
             COALESCE(t.due_amount, 0)::numeric(19,4) AS due_amount,
             COALESCE(t.received_amount, 0)::numeric(19,4) AS received_amount,
             COALESCE(t.outstanding_amount, 0)::numeric(19,4) AS outstanding_amount,
             COALESCE(t.installments, 0)::int AS installments
-          FROM buckets m LEFT JOIN totals t USING (month)
-          ORDER BY m.month`),
-      ]);
+          FROM counts CROSS JOIN buckets m CROSS JOIN currencies c
+          LEFT JOIN totals t ON t.month = m.month AND t.currency = c.currency
+          ORDER BY m.month, c.currency`);
+    const counts = rows[0];
+    if (!counts) throw new Error('Resumo do painel sem período de referência');
     return {
-      activeClients,
-      activeMatters,
-      overdueReceivables,
-      openTasks,
+      activeClients: counts.active_clients,
+      activeMatters: counts.active_matters,
+      overdueReceivables: counts.overdue_receivables,
+      openTasks: counts.open_tasks,
       period,
       bucket,
-      monthlyReceivables: monthlyReceivables.map((row) => ({
+      monthlyReceivables: rows.map((row) => ({
         month: row.month.toISOString().slice(0, 10),
-        dueAmount: row.due_amount.toFixed(2),
-        receivedAmount: row.received_amount.toFixed(2),
-        outstandingAmount: row.outstanding_amount.toFixed(2),
+        currency: row.currency,
+        dueAmount: row.due_amount.toFixed(4),
+        receivedAmount: row.received_amount.toFixed(4),
+        outstandingAmount: row.outstanding_amount.toFixed(4),
         installments: row.installments,
       })),
       generatedAt: new Date().toISOString(),

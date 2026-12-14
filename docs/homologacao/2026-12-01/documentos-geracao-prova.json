@@ -1,0 +1,234 @@
+{
+  "node": "v24.22.3",
+  "execution": "2026-12-01T04:54:08.027Z",
+  "generatorSourceSha256": "2deb04c5b56332269ea612764039e19635d0b218403c1cbbf66aa7d67966c48a",
+  "artifacts": [
+    {
+      "category": "CONTRATO_HONORARIOS",
+      "clientType": "PERSON",
+      "expected": [
+        "Lívio Jurídico",
+        "01/12/2026",
+        "PESSOA SINTÉTICA QA",
+        "529.982.247-25",
+        "Rua Sintética Alfa",
+        "24/05/1990",
+        "PROFISSIONAL SINTÉTICO QA",
+        "OAB/XX 00000",
+        "Endereço fictício do escritório",
+        "QA-CT-0001",
+        "QA-PROC-0001",
+        "R$ 1.250,00",
+        "R$ 750,00",
+        "R$ 500,00",
+        "15/01/2027",
+        "15/02/2027"
+      ],
+      "excluded": ["EMPRESA SINTÉTICA QA LTDA.", "11.222.333/0001-81"],
+      "docx": {
+        "bytes": 11696,
+        "sha256": "11333e193ea116139b5f4195e0d7fbdcd3fea8d7be3eecf4205ff0732d513adb",
+        "fonts": ["Courier New"],
+        "zipCrcValidated": true
+      },
+      "pdf": {
+        "bytes": 4568,
+        "sha256": "208f5d992c0fbce7ce8f543bd2d4c430c55ef82d7bcae5d8e0ac1e3e15414e05",
+        "pages": [
+          {
+            "number": 1,
+            "textRuns": 33,
+            "fonts": ["serif", "serif"],
+            "previewSha256": "6b88e89dae59325fbbcfcbc356c511694de4f7d9a9d6e341393d9696630b5e80"
+          },
+          {
+            "number": 2,
+            "textRuns": 22,
+            "fonts": ["serif", "serif"],
+            "previewSha256": "701f644e1355de55eac1434e41ac1793a4540ebe787d004d8b56074f16b8a89a"
+          }
+        ]
+      }
+    },
+    {
+      "category": "CONTRATO_HONORARIOS",
+      "clientType": "COMPANY",
+      "expected": [
+        "Lívio Jurídico",
+        "01/12/2026",
+        "EMPRESA SINTÉTICA QA LTDA.",
+        "11.222.333/0001-81",
+        "Rua Sintética Beta",
+        "REPRESENTANTE SINTÉTICO QA",
+        "870.919.947-01",
+        "PROFISSIONAL SINTÉTICO QA",
+        "OAB/XX 00000",
+        "Endereço fictício do escritório",
+        "QA-CT-0001",
+        "QA-PROC-0001",
+        "R$ 1.250,00",
+        "R$ 750,00",
+        "R$ 500,00",
+        "15/01/2027",
+        "15/02/2027"
+      ],
+      "excluded": ["PESSOA SINTÉTICA QA", "529.982.247-25"],
+      "docx": {
+        "bytes": 11741,
+        "sha256": "2eccaaa95dac9673c50824137f3f931a2a78a6870199def641863a5bef502aad",
+        "fonts": ["Courier New"],
+        "zipCrcValidated": true
+      },
+      "pdf": {
+        "bytes": 4650,
+        "sha256": "51ac66d3022889d2a8264b7f9127c48371d418a1faa76a7ad0db507aa745fdbb",
+        "pages": [
+          {
+            "number": 1,
+            "textRuns": 33,
+            "fonts": ["serif", "serif"],
+            "previewSha256": "65001a83d9b1d2fa4861b8d702ecf4cb62969a5174d1346def55ed3fcc96ece1"
+          },
+          {
+            "number": 2,
+            "textRuns": 23,
+            "fonts": ["serif", "serif"],
+            "previewSha256": "744247bd2a98e79317cc8f0f280aa7236425b9777ac7985178c751268aa642bb"
+          }
+        ]
+      }
+    },
+    {
+      "category": "PROCURACAO",
+      "clientType": "PERSON",
+      "expected": [
+        "Lívio Jurídico",
+        "01/12/2026",
+        "PESSOA SINTÉTICA QA",
+        "529.982.247-25",
+        "Rua Sintética Alfa",
+        "24/05/1990",
+        "PROFISSIONAL SINTÉTICO QA",
+        "OAB/XX 00000",
+        "Endereço fictício do escritório"
+      ],
+      "excluded": ["EMPRESA SINTÉTICA QA LTDA.", "11.222.333/0001-81"],
+      "docx": {
+        "bytes": 10828,
+        "sha256": "a46a7cadcdc0e626cae9007c2c2bd0d9e2a43ac8c83d01bbb3c71386fb6c009c",
+        "fonts": ["Courier New"],
+        "zipCrcValidated": true
+      },
+      "pdf": {
+        "bytes": 2681,
+        "sha256": "3ff9d74addeb831db320d9ead1c2a88ec60ddbf9a68f714842f77ac368181c0c",
+        "pages": [
+          {
+            "number": 1,
+            "textRuns": 28,
+            "fonts": ["serif", "serif"],
+            "previewSha256": "de25ae2c2a75ba90f63ef81614aa335708d5e8b4825053adfe99323047026502"
+          }
+        ]
+      }
+    },
+    {
+      "category": "PROCURACAO",
+      "clientType": "COMPANY",
+      "expected": [
+        "Lívio Jurídico",
+        "01/12/2026",
+        "EMPRESA SINTÉTICA QA LTDA.",
+        "11.222.333/0001-81",
+        "Rua Sintética Beta",
+        "REPRESENTANTE SINTÉTICO QA",
+        "870.919.947-01",
+        "PROFISSIONAL SINTÉTICO QA",
+        "OAB/XX 00000",
+        "Endereço fictício do escritório"
+      ],
+      "excluded": ["PESSOA SINTÉTICA QA", "529.982.247-25"],
+      "docx": {
+        "bytes": 10882,
+        "sha256": "2f1e15daeefb11e10d15d00b7348a1a50a64c06d6bbd51fa4e6ecd8569941bfd",
+        "fonts": ["Courier New"],
+        "zipCrcValidated": true
+      },
+      "pdf": {
+        "bytes": 2751,
+        "sha256": "9f6c3566212596337a01f2702d35a9bb432270f3675b04f17035cd4165f0f6c9",
+        "pages": [
+          {
+            "number": 1,
+            "textRuns": 29,
+            "fonts": ["serif", "serif"],
+            "previewSha256": "72e36afbcc09a7a18a08a9f9f49b3578920c68e45e3b0a8235b449e2a3e75400"
+          }
+        ]
+      }
+    },
+    {
+      "category": "HIPOSSUFICIENCIA",
+      "clientType": "PERSON",
+      "expected": [
+        "Lívio Jurídico",
+        "01/12/2026",
+        "PESSOA SINTÉTICA QA",
+        "529.982.247-25",
+        "Rua Sintética Alfa",
+        "24/05/1990"
+      ],
+      "excluded": ["EMPRESA SINTÉTICA QA LTDA.", "11.222.333/0001-81"],
+      "docx": {
+        "bytes": 10487,
+        "sha256": "9fd5d07df2bbb6e0e66f4dc70fccd80a8ae2f8856133af3930557faa182ef983",
+        "fonts": ["Courier New"],
+        "zipCrcValidated": true
+      },
+      "pdf": {
+        "bytes": 2038,
+        "sha256": "4cc7d70a8daf0e1af849e367ee21d579a9fe31f90d625c53055a5bfe629248eb",
+        "pages": [
+          {
+            "number": 1,
+            "textRuns": 15,
+            "fonts": ["serif", "serif"],
+            "previewSha256": "46a6c4f1df38561e62edc81417865e266e0422f598959a528a9ad5e4a360fd27"
+          }
+        ]
+      }
+    },
+    {
+      "category": "HIPOSSUFICIENCIA",
+      "clientType": "COMPANY",
+      "expected": [
+        "Lívio Jurídico",
+        "01/12/2026",
+        "EMPRESA SINTÉTICA QA LTDA.",
+        "11.222.333/0001-81",
+        "Rua Sintética Beta",
+        "REPRESENTANTE SINTÉTICO QA",
+        "870.919.947-01"
+      ],
+      "excluded": ["PESSOA SINTÉTICA QA", "529.982.247-25"],
+      "docx": {
+        "bytes": 10544,
+        "sha256": "aca345f0c75eb02bcd3136802a045003e1a4c04b94c1516d72d526b690a4450d",
+        "fonts": ["Courier New"],
+        "zipCrcValidated": true
+      },
+      "pdf": {
+        "bytes": 2113,
+        "sha256": "1192f9435d6936faaa8d327da9886dd6427f30123c396c4938a3adc0db94c15a",
+        "pages": [
+          {
+            "number": 1,
+            "textRuns": 16,
+            "fonts": ["serif", "serif"],
+            "previewSha256": "c1aeb74c6f0523c3aef9e58eb2a75fb1febf17d451acab69b32fd35f5bd61469"
+          }
+        ]
+      }
+    }
+  ]
+}

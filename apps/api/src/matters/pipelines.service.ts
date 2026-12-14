@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { AuthenticatedActor } from '@livio/shared';
 import { AuditService } from '../common/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -11,11 +11,19 @@ export class PipelinesService {
     private readonly audit: AuditService,
   ) {}
 
-  list(actor: AuthenticatedActor) {
+  list(actor: AuthenticatedActor, includeInactive = false) {
+    if (includeInactive && !actor.permissions.includes('pipelines:manage')) {
+      throw new ForbiddenException('Sem permissão para consultar etapas inativas');
+    }
     return this.prisma.pipeline.findMany({
       where: { organizationId: actor.organizationId, isActive: true },
       orderBy: [{ kind: 'asc' }, { name: 'asc' }],
-      include: { stages: { where: { isActive: true }, orderBy: { position: 'asc' } } },
+      include: {
+        stages: {
+          ...(includeInactive ? {} : { where: { isActive: true } }),
+          orderBy: { position: 'asc' },
+        },
+      },
     });
   }
 

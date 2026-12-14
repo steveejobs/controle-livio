@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/api';
 
 type Page<T> = { items: T[]; total: number };
@@ -11,6 +11,7 @@ export function usePaginatedData<T extends { id: string }>(path?: string, pageSi
   const [result, setResult] = useState<Page<T> & { path: string }>();
   const [error, setError] = useState<ApiError>();
   const [loading, setLoading] = useState(false);
+  const completedVersion = useRef(0);
 
   useEffect(() => {
     setRequest((current) =>
@@ -29,11 +30,19 @@ export function usePaginatedData<T extends { id: string }>(path?: string, pageSi
     const separator = path.includes('?') ? '&' : '?';
     void api<Page<T>>(
       `${path}${separator}page=${request.page}&pageSize=${pageSize}`,
-      {},
+      completedVersion.current !== request.version ? { cache: 'no-store' } : {},
       controller.signal,
     )
       .then((response) => {
         if (!active) return;
+        if (
+          !Array.isArray(response?.items) ||
+          !Number.isSafeInteger(response.total) ||
+          response.total < 0 ||
+          response.items.some((item) => !item || typeof item.id !== 'string')
+        ) {
+          throw new ApiError(502, 'Não foi possível interpretar a lista. Tente novamente.');
+        }
         setResult((previous) => {
           if (request.page === 1 || previous?.path !== path) return { ...response, path };
           const items = new Map(previous.items.map((item) => [item.id, item]));
@@ -42,10 +51,18 @@ export function usePaginatedData<T extends { id: string }>(path?: string, pageSi
         });
       })
       .catch((caught: unknown) => {
-        if (active && caught instanceof ApiError) setError(caught);
+        if (active)
+          setError(
+            caught instanceof ApiError
+              ? caught
+              : new ApiError(0, 'Não foi possível carregar a lista. Tente novamente.'),
+          );
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) {
+          completedVersion.current = request.version;
+          setLoading(false);
+        }
       });
     return () => {
       active = false;
@@ -59,9 +76,9 @@ export function usePaginatedData<T extends { id: string }>(path?: string, pageSi
     setRequest((current) => ({ ...current, page: 1, version: current.version + 1 }));
   }, []);
   const loadMore = useCallback(() => {
-    if (!data || loading || data.items.length >= data.total) return;
+    if (!data || loading || error || data.items.length >= data.total) return;
     setRequest((current) => ({ ...current, page: current.page + 1 }));
-  }, [data, loading]);
+  }, [data, error, loading]);
   const retry = useCallback(() => {
     setRequest((current) => ({ ...current, version: current.version + 1 }));
   }, []);

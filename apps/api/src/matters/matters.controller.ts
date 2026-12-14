@@ -17,10 +17,12 @@ import { RequirePermission } from '../auth/require-permission.decorator';
 import { paginationSchema, type PaginationInput } from '../common/schemas';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import {
+  convertMatterSchema,
   createMatterSchema,
   createMatterPartySchema,
   moveMatterSchema,
   updateMatterSchema,
+  type ConvertMatterInput,
   type CreateMatterInput,
   type CreateMatterPartyInput,
   type MoveMatterInput,
@@ -42,10 +44,22 @@ export class MattersController {
     return this.matters.list(actor, query);
   }
 
+  @Get('responsibles/lawyers')
+  @RequirePermission('matters:create')
+  responsibleLawyers(@CurrentActor() actor: AuthenticatedActor) {
+    return this.matters.listResponsibleLawyers(actor);
+  }
+
   @Get(':id')
   @RequirePermission('matters:view')
   get(@CurrentActor() actor: AuthenticatedActor, @Param('id', ParseUUIDPipe) id: string) {
     return this.matters.get(actor, id);
+  }
+
+  @Get(':id/timeline')
+  @RequirePermission('matters:view')
+  timeline(@CurrentActor() actor: AuthenticatedActor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.matters.timeline(actor, id);
   }
 
   @Post()
@@ -75,6 +89,17 @@ export class MattersController {
     @Body(new ZodValidationPipe(moveMatterSchema)) input: MoveMatterInput,
   ) {
     return this.matters.move(actor, id, input);
+  }
+
+  @Post(':id/conversion')
+  @HttpCode(200)
+  @RequirePermission('matters:update')
+  convert(
+    @CurrentActor() actor: AuthenticatedActor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(convertMatterSchema)) input: ConvertMatterInput,
+  ) {
+    return this.matters.convert(actor, id, input);
   }
 
   @Post(':id/parties')

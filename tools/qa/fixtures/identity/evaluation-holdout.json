@@ -1,0 +1,145 @@
+[
+  {
+    "id": "FINAL-RG-01",
+    "type": "RG",
+    "quality": "legible",
+    "angle": 7,
+    "layout": "stacked",
+    "text": "CARTEIRA DE IDENTIDADE\nNOME COMPLETO: PESSOA FICTICIA BOREAL\nRG: RS-9561834\nCPF: 529.982.247-25\nDATA DE NASCIMENTO: 11/04/1993\nSSP/RS",
+    "expected": {
+      "name": "PESSOA FICTICIA BOREAL",
+      "rg": "RS-9561834",
+      "cpf": "52998224725",
+      "birthDate": "1993-04-11",
+      "issuingAuthority": "SSP/RS"
+    }
+  },
+  {
+    "id": "FINAL-RG-02",
+    "type": "RG",
+    "quality": "legible",
+    "angle": -14,
+    "layout": "spaced",
+    "text": "CARTEIRA DE IDENTIDADE\nREGISTRO GERAL: 22.546.380-A\nNOME: PESSOA FICTICIA JAPIRA\nCPF: 123.456.789-09\nNASCIMENTO: 08/02/1987\nSESP/PR",
+    "expected": {
+      "name": "PESSOA FICTICIA JAPIRA",
+      "rg": "22.546.380-A",
+      "cpf": "12345678909",
+      "birthDate": "1987-02-08",
+      "issuingAuthority": "SESP/PR"
+    }
+  },
+  {
+    "id": "FINAL-RG-03",
+    "type": "RG",
+    "quality": "legible",
+    "angle": 0,
+    "layout": "twoSides",
+    "text": "CARTEIRA DE IDENTIDADE\nNOME: PESSOA FICTICIA SOLAR\nCPF: 529.982.247-25\nREGISTRO GERAL: GO-6325494\nNASCIMENTO: 19/10/1984\nPC/GO",
+    "expected": {
+      "name": "PESSOA FICTICIA SOLAR",
+      "rg": "GO-6325494",
+      "cpf": "52998224725",
+      "birthDate": "1984-10-19",
+      "issuingAuthority": "PC/GO"
+    }
+  },
+  {
+    "id": "FINAL-CIN-01",
+    "type": "CIN",
+    "quality": "legible",
+    "angle": -90,
+    "layout": "spaced",
+    "text": "CARTEIRA DE IDENTIDADE NACIONAL\nNOME / NAME: PESSOA FICTICIA LUAR\nREGISTRO GERAL - CPF: 529.982.247-25\nNASCIMENTO: 20/05/1999",
+    "expected": { "name": "PESSOA FICTICIA LUAR", "cpf": "52998224725", "birthDate": "1999-05-20" }
+  },
+  {
+    "id": "FINAL-CIN-02",
+    "type": "CIN",
+    "quality": "legible",
+    "angle": 90,
+    "layout": "stacked",
+    "text": "CARTEIRA DE IDENTIDADE NACIONAL\nNOME COMPLETO: PESSOA FICTICIA SELENE\nCPF: 111.444.777-35\nNASCIMENTO: 03/06/1986",
+    "expected": {
+      "name": "PESSOA FICTICIA SELENE",
+      "cpf": "11144477735",
+      "birthDate": "1986-06-03"
+    }
+  },
+  {
+    "id": "FINAL-CIN-03",
+    "type": "CIN",
+    "quality": "legible",
+    "angle": 0,
+    "layout": "stacked",
+    "text": "CARTEIRA DE IDENTIDADE NACIONAL\nNOME / NAME\nPESSOA FICTICIA ANDROMEDA\nREGISTRO GERAL - CPF / PERSONAL NUMBER\n529.982.247-25\nDATA DE NASCIMENTO: 04/05/1993",
+    "expected": {
+      "name": "PESSOA FICTICIA ANDROMEDA",
+      "cpf": "52998224725",
+      "birthDate": "1993-05-04"
+    }
+  },
+  {
+    "id": "FINAL-CNH-01",
+    "type": "CNH",
+    "quality": "legible",
+    "angle": 180,
+    "layout": "stacked",
+    "text": "CARTEIRA NACIONAL DE HABILITAÇÃO\nNOME E SOBRENOME: PESSOA FICTICIA CITRINA\nDATA, LOCAL E UF DE NASCIMENTO: 24/08/1984\nCPF: 529.982.247-25\nREGISTRO CNH: 27381956420\nVALIDADE: 31/01/2032",
+    "expected": {
+      "name": "PESSOA FICTICIA CITRINA",
+      "cpf": "52998224725",
+      "birthDate": "1984-08-24"
+    }
+  },
+  {
+    "id": "FINAL-CNH-02",
+    "type": "CNH",
+    "quality": "legible",
+    "angle": 0,
+    "layout": "spaced",
+    "text": "CARTEIRA NACIONAL DE HABILITAÇÃO\n2. NOME E SOBRENOME: PESSOA FICTICIA SAFIRA\n3. DATA, LOCAL E UF DE NASCIMENTO: 13/06/1991\nCPF: 111.444.777-35\nREGISTRO CNH: 98156234567",
+    "expected": {
+      "name": "PESSOA FICTICIA SAFIRA",
+      "cpf": "11144477735",
+      "birthDate": "1991-06-13"
+    }
+  },
+  {
+    "id": "FINAL-CPF-01",
+    "type": "CPF",
+    "quality": "legible",
+    "angle": 0,
+    "layout": "stacked",
+    "text": "CADASTRO DE PESSOAS FÍSICAS\nNÚMERO DE INSCRIÇÃO: 529.982.247-25\nNOME: PESSOA FICTICIA JADE\nNASCIMENTO: 17/07/1997",
+    "expected": { "name": "PESSOA FICTICIA JADE", "cpf": "52998224725", "birthDate": "1997-07-17" }
+  },
+  {
+    "id": "FINAL-CPF-02",
+    "type": "CPF",
+    "quality": "legible",
+    "angle": 0,
+    "layout": "spaced",
+    "text": "CARTÃO DO CPF\nNÚMERO DE INSCRIÇÃO: 123.456.789-09\nNOME: PESSOA FICTICIA GEMA\nNASCIMENTO: 31/12/1981",
+    "expected": { "name": "PESSOA FICTICIA GEMA", "cpf": "12345678909", "birthDate": "1981-12-31" }
+  },
+  {
+    "id": "FINAL-CPF-03",
+    "type": "CPF",
+    "quality": "degraded",
+    "angle": 0,
+    "layout": "stacked",
+    "degradation": "reflection",
+    "text": "CARTÃO DO CPF\nCPF: 529.982.247-25\nNOME: PESSOA FICTICIA ONIX\nNASCIMENTO: 10/12/2002",
+    "expected": { "name": "PESSOA FICTICIA ONIX", "cpf": "52998224725", "birthDate": "2002-12-10" }
+  },
+  {
+    "id": "FINAL-COMP-01",
+    "type": "UNSUPPORTED",
+    "quality": "outOfScope",
+    "angle": 0,
+    "layout": "stacked",
+    "text": "COMPROVANTE RESIDENCIAL DE ENSAIO\nNOME: PESSOA FICTICIA RUTILO\nCPF: 529.982.247-25\nIMÓVEL FICTÍCIO",
+    "expected": {}
+  }
+]

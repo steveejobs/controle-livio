@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable, Logger, ConflictException } from '@nestjs/common';
+import { Injectable, Logger, ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { Prisma } from '@livio/db';
 import type { ApiEnvironment, AuthenticatedActor } from '@livio/shared';
 import webPush from 'web-push';
+import { professionalRoleKeys } from '../auth/client-scope';
 import { PrismaService } from '../prisma/prisma.service';
 import type { PushSubscriptionInput } from './push.schemas';
 
@@ -10,6 +12,60 @@ export type PushPresentation = {
   title: string;
   body: string;
 };
+
+export function pushRecipientScope(
+  organizationId: string,
+  userIds: readonly string[],
+): Prisma.WebPushSubscriptionWhereInput {
+  return {
+    organizationId,
+    userId: { in: [...new Set(userIds)] },
+    organization: { status: 'ACTIVE' },
+    user: {
+      organizationId,
+      status: 'ACTIVE',
+      deletedAt: null,
+      membership: {
+        is: {
+          organizationId,
+          status: 'ACTIVE',
+          OR: [
+            {
+              clientId: { not: null },
+              client: { is: { organizationId, deletedAt: null } },
+            },
+            {
+              clientId: null,
+              OR: [
+                { roles: { none: { role: { key: 'client' } } } },
+                { roles: { some: { role: { key: { in: [...professionalRoleKeys] } } } } },
+              ],
+            },
+          ],
+          roles: {
+            every: { organizationId, role: { organizationId } },
+            some: {
+              organizationId,
+              role: {
+                organizationId,
+                permissions: {
+                  some: {
+                    organizationId,
+                    permission: {
+                      organizationId,
+                      resource: 'notifications',
+                      action: 'update',
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+}
 
 @Injectable()
 export class PushNotificationsService {
@@ -37,21 +93,25 @@ export class PushNotificationsService {
     if (!this.vapidConfiguration())
       throw new ConflictException('As notificações deste navegador ainda não estão configuradas');
 
-    await this.prisma.webPushSubscription.upsert({
-      where: { endpoint: input.endpoint },
-      create: {
-        organizationId: actor.organizationId,
-        userId: actor.userId,
-        endpoint: input.endpoint,
-        p256dh: input.keys.p256dh,
-        auth: input.keys.auth,
-      },
-      update: {
-        organizationId: actor.organizationId,
-        userId: actor.userId,
-        p256dh: input.keys.p256dh,
-        auth: input.keys.auth,
-      },
+    const owner = {
+      organizationId: actor.organizationId,
+      userId: actor.userId,
+      endpoint: input.endpoint,
+    };
+    const keys = { p256dh: input.keys.p256dh, auth: input.keys.auth };
+    await this.prisma.$transaction(async (transaction) => {
+      const created = await transaction.webPushSubscription.createMany({
+        data: { ...owner, ...keys },
+        skipDuplicates: true,
+      });
+      if (created.count) return;
+
+      const renewed = await transaction.webPushSubscription.updateMany({
+        where: owner,
+        data: keys,
+      });
+      if (!renewed.count)
+        throw new ConflictException('Este dispositivo já está vinculado a outra conta');
     });
     return { enabled: true };
   }
@@ -61,6 +121,18 @@ export class PushNotificationsService {
       where: { organizationId: actor.organizationId, userId: actor.userId, endpoint },
     });
     return { enabled: false };
+  }
+
+  async test(actor: AuthenticatedActor) {
+    if (!this.vapidConfiguration())
+      throw new ConflictException('As notificações ainda não foram configuradas');
+    const result = await this.notifyUsers(actor.organizationId, [actor.userId], {
+      title: 'Notificação de teste do Lívio',
+      body: 'Se você recebeu este aviso, as notificações estão ativas neste dispositivo.',
+    });
+    if (!result.sent)
+      throw new ServiceUnavailableException('Não foi possível entregar a notificação de teste');
+    return result;
   }
 
   async notifyUsers(
@@ -73,7 +145,7 @@ export class PushNotificationsService {
       if (!vapid || !userIds.length) return { sent: 0 };
 
       const subscriptions = await this.prisma.webPushSubscription.findMany({
-        where: { organizationId, userId: { in: [...new Set(userIds)] } },
+        where: pushRecipientScope(organizationId, userIds),
         select: {
           id: true,
           organizationId: true,

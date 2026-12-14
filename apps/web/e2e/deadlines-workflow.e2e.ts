@@ -13,6 +13,7 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const actions: Array<{ method: string; path: string; body?: Record<string, unknown> }> = [];
+    const comments: Array<{ id: string; createdAt: string; body?: unknown }> = [];
     let task: Record<string, unknown> | undefined;
     let event: Record<string, unknown> | undefined;
     let notificationRead = false;
@@ -22,7 +23,9 @@ for (const viewport of [
       const method = request.method();
       const submitted = request.postDataJSON() as Record<string, unknown> | null;
       let body: unknown;
-      if (path === '/v1/auth/me') {
+      if (path === '/v1/audit-logs/module-views' && method === 'POST') {
+        body = { recorded: true };
+      } else if (path === '/v1/auth/me') {
         body = {
           user: {
             id: 'qa-work',
@@ -40,6 +43,8 @@ for (const viewport of [
           },
           organization: { name: 'Organização QA' },
         };
+      } else if (path === '/v1/tasks/responsibles' && method === 'GET') {
+        body = [{ id: 'qa-lawyer', fullName: 'Advogado QA' }];
       } else if (path === '/v1/tasks' && method === 'GET') {
         body = task ? [task] : [];
       } else if (path === '/v1/tasks' && method === 'POST') {
@@ -49,7 +54,11 @@ for (const viewport of [
         task = { ...task, ...submitted };
         body = task;
       } else if (path === '/v1/tasks/task-1/comments' && method === 'POST') {
-        body = { id: 'comment-1', ...submitted };
+        const comment = { id: 'comment-1', createdAt: '2026-10-20T12:00:00Z', ...submitted };
+        comments.unshift(comment);
+        body = comment;
+      } else if (path === '/v1/tasks/task-1/comments' && method === 'GET') {
+        body = { items: comments, total: comments.length };
       } else if (path === '/v1/tasks/task-1/reminders' && method === 'POST') {
         task = { ...task, reminders: [{ id: 'reminder-1', ...submitted }] };
         body = { id: 'reminder-1', ...submitted };
@@ -61,6 +70,8 @@ for (const viewport of [
       } else if (path === '/v1/calendar-events/event-1' && method === 'PATCH') {
         event = { ...event, ...submitted };
         body = event;
+      } else if (path === '/v1/notifications/push/config' && method === 'GET') {
+        body = { enabled: false, subscriptions: [] };
       } else if (path === '/v1/notifications' && method === 'GET') {
         body = {
           unread: notificationRead ? 0 : 1,
@@ -100,6 +111,7 @@ for (const viewport of [
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Tarefas' })).toBeVisible();
     await page.getByRole('button', { name: 'Nova tarefa' }).click();
+    await page.locator('select[name="assigneeId"]').selectOption('qa-lawyer');
     await page.getByLabel('O que precisa ser feito').fill('Preparar audiência');
     await page.getByLabel('Prazo').fill('2026-11-03T15:00');
     await page.getByRole('button', { name: 'Criar tarefa' }).click();
@@ -109,6 +121,10 @@ for (const viewport of [
       actions.find((action) => action.path === '/v1/tasks' && action.method === 'POST')?.body
         ?.dueAt,
     ).toBe('2026-11-03T18:00:00.000Z');
+    expect(
+      actions.find((action) => action.path === '/v1/tasks' && action.method === 'POST')?.body
+        ?.assigneeId,
+    ).toBe('qa-lawyer');
     await page
       .getByRole('combobox', { name: 'Status de Preparar audiência' })
       .selectOption('COMPLETED');
@@ -117,6 +133,10 @@ for (const viewport of [
     await page.getByLabel('Comentário').fill('Documento revisado');
     await page.getByRole('button', { name: 'Adicionar comentário' }).click();
     await expect(page.getByText('Comentário adicionado.')).toBeVisible();
+    await expect(page.getByText('Documento revisado')).toBeVisible();
+    await page.getByRole('button', { name: 'Fechar', exact: true }).click();
+    await page.getByRole('button', { name: 'Detalhes' }).click();
+    await expect(page.getByText('Documento revisado')).toBeVisible();
     await page.getByLabel('Lembrar em').fill('2026-11-02T09:00');
     await page.getByRole('button', { name: 'Programar lembrete' }).click();
     await expect(page.getByText('Lembrete programado.')).toBeVisible();
@@ -144,6 +164,10 @@ for (const viewport of [
     await page.getByLabel('Local').fill('Sala 2');
     await page.getByRole('button', { name: 'Salvar evento' }).click();
     await expect(page.getByText('Compromisso atualizado.')).toBeVisible();
+    const eventEdit = actions.find((action) => action.path === '/v1/calendar-events/event-1')?.body;
+    expect(eventEdit?.location).toBe('Sala 2');
+    expect(eventEdit).not.toHaveProperty('attendees');
+    expect(eventEdit).not.toHaveProperty('timezone');
 
     await navigate('Notificações');
     await expect(page.getByText('Prazo próximo')).toBeVisible();
