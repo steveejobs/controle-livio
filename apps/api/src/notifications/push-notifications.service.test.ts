@@ -159,7 +159,29 @@ describe('PushNotificationsService', () => {
               is: {
                 organizationId: 'org-a',
                 status: 'ACTIVE',
+                OR: [
+                  {
+                    clientId: { not: null },
+                    client: { is: { organizationId: 'org-a', deletedAt: null } },
+                  },
+                  {
+                    clientId: null,
+                    OR: [
+                      { roles: { none: { role: { key: 'client' } } } },
+                      {
+                        roles: {
+                          some: {
+                            role: {
+                              key: { in: ['administrator', 'lawyer', 'secretary', 'finance'] },
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                ],
                 roles: {
+                  every: { organizationId: 'org-a', role: { organizationId: 'org-a' } },
                   some: {
                     organizationId: 'org-a',
                     role: {

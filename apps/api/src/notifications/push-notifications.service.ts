@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@livio/db';
 import type { ApiEnvironment, AuthenticatedActor } from '@livio/shared';
 import webPush from 'web-push';
+import { professionalRoleKeys } from '../auth/client-scope';
 import { PrismaService } from '../prisma/prisma.service';
 import type { PushSubscriptionInput } from './push.schemas';
 
@@ -28,7 +29,21 @@ export function pushRecipientScope(
         is: {
           organizationId,
           status: 'ACTIVE',
+          OR: [
+            {
+              clientId: { not: null },
+              client: { is: { organizationId, deletedAt: null } },
+            },
+            {
+              clientId: null,
+              OR: [
+                { roles: { none: { role: { key: 'client' } } } },
+                { roles: { some: { role: { key: { in: [...professionalRoleKeys] } } } } },
+              ],
+            },
+          ],
           roles: {
+            every: { organizationId, role: { organizationId } },
             some: {
               organizationId,
               role: {

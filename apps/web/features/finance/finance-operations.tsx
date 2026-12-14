@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../lib/api';
 import { addMonths, decimalToCents, formatDate, formatMoney, splitAmount } from '../shared/format';
 import { ClientSelectField } from '../shared/client-select-field';
@@ -467,6 +467,16 @@ export function FinanceOperations({
   const [reversing, setReversing] = useState<string>();
   const [editingPayment, setEditingPayment] = useState<Payment>();
   const [payingExpense, setPayingExpense] = useState<string>();
+  const expenseToPay = canUpdateExpenses
+    ? expenses.data?.items.find((item) => item.id === payingExpense && item.status === 'APPROVED')
+    : undefined;
+  const expensePaymentPanel = useRef<HTMLDivElement>(null);
+  const expenseToPayId = expenseToPay?.id;
+  useEffect(() => {
+    if (!expenseToPayId) return;
+    expensePaymentPanel.current?.focus({ preventScroll: true });
+    expensePaymentPanel.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [expenseToPayId]);
   const [rejectingExpense, setRejectingExpense] = useState<string>();
   const [expenseHistoryId, setExpenseHistoryId] = useState<string>();
   const [feedback, setFeedback] = useState<string>();
@@ -2201,6 +2211,10 @@ export function FinanceOperations({
                               <button
                                 className="table-action"
                                 disabled={busy}
+                                aria-expanded={expenseToPayId === item.id}
+                                aria-controls={
+                                  expenseToPayId === item.id ? 'expense-payment-panel' : undefined
+                                }
                                 onClick={() =>
                                   setPayingExpense(payingExpense === item.id ? undefined : item.id)
                                 }
@@ -2363,60 +2377,6 @@ export function FinanceOperations({
                           </td>
                         </tr>
                       )}
-                      {payingExpense === item.id && (
-                        <tr key={`${item.id}-pay`}>
-                          <td colSpan={7}>
-                            <form
-                              className="form-grid expense-edit-form"
-                              onSubmit={(event) => payExpense(event, item)}
-                            >
-                              <label>
-                                Valor integral
-                                <input
-                                  required
-                                  name="amount"
-                                  inputMode="decimal"
-                                  defaultValue={item.amount}
-                                />
-                              </label>
-                              <label>
-                                Data do pagamento
-                                <input required type="date" name="paidAt" defaultValue={today()} />
-                              </label>
-                              <label>
-                                Forma de pagamento
-                                <input required name="method" defaultValue="PIX" />
-                              </label>
-                              <label>
-                                Referência
-                                <input name="reference" maxLength={160} />
-                              </label>
-                              <div className="form-actions form-wide">
-                                <button className="primary" disabled={busy}>
-                                  Confirmar quitação integral
-                                </button>
-                                <button
-                                  type="button"
-                                  className="secondary"
-                                  onClick={() => setPayingExpense(undefined)}
-                                >
-                                  Fechar
-                                </button>
-                              </div>
-                            </form>
-                            {canCreateReceipt && item.clientId && (
-                              <ReceiptCapture
-                                expenseId={item.id}
-                                canReview={canReviewReceipt}
-                                onChanged={() => {
-                                  expenses.reload();
-                                  expenseSummary.reload();
-                                }}
-                              />
-                            )}
-                          </td>
-                        </tr>
-                      )}
                       {rejectingExpense === item.id && (
                         <tr key={`${item.id}-reject`}>
                           <td colSpan={7}>
@@ -2454,6 +2414,73 @@ export function FinanceOperations({
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+          {expenseToPay && (
+            <div
+              key={expenseToPay.id}
+              id="expense-payment-panel"
+              ref={expensePaymentPanel}
+              className="surface expense-payment-panel"
+              role="region"
+              aria-label="Quitar despesa"
+              tabIndex={-1}
+            >
+              <div className="section-heading">
+                <div>
+                  <h3>Quitar despesa</h3>
+                  <p>{expenseToPay.description}</p>
+                </div>
+                <strong>{formatMoney(expenseToPay.amount, expenseToPay.currency)}</strong>
+              </div>
+              <form
+                className="form-grid expense-edit-form"
+                onSubmit={(event) => payExpense(event, expenseToPay)}
+              >
+                <label>
+                  Valor integral
+                  <input
+                    required
+                    name="amount"
+                    inputMode="decimal"
+                    defaultValue={expenseToPay.amount}
+                  />
+                </label>
+                <label>
+                  Data do pagamento
+                  <input required type="date" name="paidAt" defaultValue={today()} />
+                </label>
+                <label>
+                  Forma de pagamento
+                  <input required name="method" defaultValue="PIX" />
+                </label>
+                <label>
+                  Referência
+                  <input name="reference" maxLength={160} />
+                </label>
+                <div className="form-actions form-wide">
+                  <button className="primary" disabled={busy}>
+                    Confirmar quitação integral
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => setPayingExpense(undefined)}
+                  >
+                    Fechar
+                  </button>
+                </div>
+              </form>
+              {canCreateReceipt && expenseToPay.clientId && (
+                <ReceiptCapture
+                  expenseId={expenseToPay.id}
+                  canReview={canReviewReceipt}
+                  onChanged={() => {
+                    expenses.reload();
+                    expenseSummary.reload();
+                  }}
+                />
+              )}
             </div>
           )}
           {expenses.data && (

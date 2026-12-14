@@ -11,6 +11,7 @@ for (const width of [360, 1440]) {
     const expenses = [
       { id: 'draft-qa', description: 'Despesa rascunho', status: 'DRAFT' },
       { id: 'pending-qa', description: 'Despesa pendente', status: 'PENDING_APPROVAL' },
+      { id: 'approved-qa', description: 'Despesa aprovada QA', status: 'APPROVED' },
     ].map((item) => ({
       ...item,
       category: 'Custas',
@@ -51,6 +52,7 @@ for (const width of [360, 1440]) {
         if (path.endsWith('/draft-qa')) Object.assign(expenses[0]!, input);
         if (path.endsWith('/draft-qa/cancel')) expenses[0]!.status = 'CANCELLED';
         if (path.endsWith('/pending-qa/reject')) expenses[1]!.status = 'REJECTED';
+        if (path.endsWith('/approved-qa/payment')) expenses[2]!.status = 'PAID';
         body = { required, canSubmitForApproval: true };
       } else if (path === '/v1/finance/expenses/approval-policy')
         body = { required, canSubmitForApproval: true };
@@ -148,6 +150,27 @@ for (const width of [360, 1440]) {
       path: '/v1/finance/expenses/pending-qa/reject',
       body: { reason: 'Justificativa de teste QA' },
     });
+    const approved = page.getByRole('row').filter({ hasText: 'Despesa aprovada QA' });
+    await approved.getByRole('button', { name: 'Registrar pagamento', exact: true }).click();
+    const paymentPanel = page.getByRole('region', { name: 'Quitar despesa' });
+    await expect(paymentPanel).toBeVisible();
+    expect(await paymentPanel.evaluate((element) => Boolean(element.closest('.table-wrap')))).toBe(
+      false,
+    );
+    await expect(paymentPanel.getByLabel('Valor integral')).toHaveValue('10.00');
+    await paymentPanel.getByLabel('Data do pagamento').fill('2026-11-25');
+    await paymentPanel.getByLabel('Referência', { exact: true }).fill('QA-QUITACAO');
+    await paymentPanel.getByRole('button', { name: 'Confirmar quitação integral' }).click();
+    await expect(
+      page.getByText('Pagamento integral registrado no caixa.', { exact: true }),
+    ).toBeVisible();
+    await expect(approved.getByText('Paga', { exact: true })).toBeVisible();
+    expect(writes.filter((write) => write.path.endsWith('/approved-qa/payment'))).toEqual([
+      {
+        path: '/v1/finance/expenses/approved-qa/payment',
+        body: { amount: '10.00', paidAt: '2026-11-25', method: 'PIX', reference: 'QA-QUITACAO' },
+      },
+    ]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     );

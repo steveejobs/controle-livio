@@ -767,7 +767,7 @@ async function clickUiOperation(page: Page, operation: UiOperation) {
         (error: unknown) => ({ error }),
       );
     if (operation.button) {
-      await operation.button.click();
+      await operation.button.click({ timeout: apiOperationTimeoutMs });
       actionTriggered =
         (await page.evaluate(
           (observerKey) =>
@@ -2267,8 +2267,12 @@ test('jornada 2: contrato, parcelas, saldo parcial, quitação e idempotência',
 
       await page.reload({ waitUntil: 'domcontentloaded', timeout: 20_000 });
       await navigateTo(page, /Receb/);
+      // The list mounts only after its section intersects the viewport.
+      await page
+        .getByRole('heading', { name: 'Parcelas e recebíveis', exact: true })
+        .scrollIntoViewIfNeeded({ timeout: apiOperationTimeoutMs });
       const receivablesRegion = page.getByRole('region', { name: 'Recebíveis', exact: true });
-      await receivablesRegion.scrollIntoViewIfNeeded();
+      await expect(receivablesRegion).toBeVisible({ timeout: apiOperationTimeoutMs });
       const completedRow = receivablesRegion.getByRole('row').filter({ hasText: reference });
       await expect(completedRow).toBeVisible({ timeout: apiOperationTimeoutMs });
       await completedRow.scrollIntoViewIfNeeded();
