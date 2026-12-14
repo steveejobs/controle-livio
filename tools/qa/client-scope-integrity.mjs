@@ -475,6 +475,133 @@ export async function runClientScopeIntegrity({
     });
     c.result = await verify(changed, 'denied');
   });
+  // POR-001: independent evidence, without changing the ten DEF-018 contracts.
+  // This runner is guarded above and uses only its disposable synthetic database.
+  report.portalConfidentiality = { status: 'FAIL', probes: [] };
+  const portalProof = report.portalConfidentiality;
+  save();
+  const confidentialityMigration = await db.$queryRawUnsafe(
+    "SELECT version FROM supabase_migrations.schema_migrations WHERE version='20261203100000'",
+  );
+  assert.equal(
+    confidentialityMigration.length,
+    1,
+    'Portal policy migration must actually be applied',
+  );
+  const isolatedPortal = await actor(owner.org, 'client', client.id);
+  const fixtures = [
+    { label: 'visible', organizationId: owner.org, clientId: client.id, createdById: owner.userId },
+    {
+      label: 'confidential',
+      organizationId: owner.org,
+      clientId: client.id,
+      createdById: owner.userId,
+      confidential: true,
+    },
+    {
+      label: 'archived',
+      organizationId: owner.org,
+      clientId: client.id,
+      createdById: owner.userId,
+      deletedAt: new Date(),
+    },
+    {
+      label: 'other-client',
+      organizationId: owner.org,
+      clientId: other.id,
+      createdById: owner.userId,
+    },
+    {
+      label: 'foreign-office',
+      organizationId: foreign.org,
+      clientId: foreignResponse.body.id,
+      createdById: foreign.userId,
+    },
+  ];
+  const fixtureRows = [];
+  for (const { label, createdById, ...data } of fixtures) {
+    const matter = await db.matter.create({
+      data: {
+        ...data,
+        reference: 'SYNTHETIC-POR-' + randomUUID(),
+        title: 'SYNTHETIC PORTAL ' + label,
+      },
+    });
+    const event = await db.calendarEvent.create({
+      data: {
+        organizationId: data.organizationId,
+        clientId: data.clientId,
+        matterId: matter.id,
+        createdById,
+        title: 'SYNTHETIC PORTAL ' + label,
+        startsAt: new Date('2030-01-01T12:00:00Z'),
+        endsAt: new Date('2030-01-01T13:00:00Z'),
+        reminderMinutes: [],
+      },
+    });
+    fixtureRows.push({ label, matterId: matter.id, eventId: event.id });
+  }
+  const standalone = await db.calendarEvent.create({
+    data: {
+      organizationId: owner.org,
+      clientId: client.id,
+      createdById: owner.userId,
+      title: 'SYNTHETIC PORTAL standalone',
+      startsAt: new Date('2030-01-02T12:00:00Z'),
+      endsAt: new Date('2030-01-02T13:00:00Z'),
+      reminderMinutes: [],
+    },
+  });
+  const idsFor = (labels, field) =>
+    fixtureRows.filter((row) => labels.includes(row.label)).map((row) => row[field]);
+  const allMatterIds = fixtureRows.map((row) => row.matterId);
+  const allEventIds = [...fixtureRows.map((row) => row.eventId), standalone.id];
+  async function assertPortalRows(identity, label, expectedMatters, expectedEvents) {
+    for (const [table, ids, expected] of [
+      ['matters', allMatterIds, expectedMatters],
+      ['calendar_events', allEventIds, expectedEvents],
+    ]) {
+      const response = await rest(identity, table + '?select=id&id=in.(' + ids.join(',') + ')');
+      const observed = Array.isArray(response.body)
+        ? response.body.map((row) => row.id).sort()
+        : null;
+      portalProof.probes.push({
+        label,
+        table,
+        http: response.http,
+        expected: [...expected].sort(),
+        observed,
+      });
+      save();
+      assert.equal(response.http, 200);
+      assert.deepEqual(observed, [...expected].sort(), label + ': ' + table);
+    }
+  }
+  const identityProof = await storage.auth.getUser(isolatedPortal.token);
+  assert.equal(identityProof.error, null);
+  assert.equal(identityProof.data.user.id, isolatedPortal.profileId);
+  await assertPortalRows(isolatedPortal, 'linked-client', idsFor(['visible'], 'matterId'), [
+    ...idsFor(['visible'], 'eventId'),
+    standalone.id,
+  ]);
+  const ownLabels = ['visible', 'confidential', 'archived', 'other-client'];
+  await assertPortalRows(owner, 'authorized-staff', idsFor(ownLabels, 'matterId'), [
+    ...idsFor(ownLabels, 'eventId'),
+    standalone.id,
+  ]);
+  await assertPortalRows(
+    foreign,
+    'foreign-staff',
+    idsFor(['foreign-office'], 'matterId'),
+    idsFor(['foreign-office'], 'eventId'),
+  );
+  await db.organizationMember.update({
+    where: { id: isolatedPortal.memberId },
+    data: { status: 'SUSPENDED' },
+  });
+  await assertPortalRows(isolatedPortal, 'revoked-membership', [], []);
+  portalProof.status = 'PASS';
+  save();
   report.setup = 'PASS';
   save();
   assert.equal(report.cases.length, 10);

@@ -35,10 +35,28 @@ function decimalAmount(value: bigint): string {
 
 const workspaceLinks = [
   {
+    target: 'finance',
+    permission: 'receivables:view',
+    title: 'Recebíveis',
+    detail: 'Contas, parcelas e pagamentos',
+  },
+  {
+    target: 'collection',
+    permission: 'matters:view',
+    title: 'Cobrança',
+    detail: 'Negociações e próximas ações',
+  },
+  {
     target: 'clients',
     permission: 'clients:view',
     title: 'Clientes',
     detail: 'Cadastros e contatos',
+  },
+  {
+    target: 'reports',
+    permission: 'reports:view',
+    title: 'Relatórios',
+    detail: 'Caixa, vencimentos e inadimplência',
   },
   {
     target: 'matters',
@@ -47,18 +65,6 @@ const workspaceLinks = [
     detail: 'Andamento jurídico',
   },
   { target: 'tasks', permission: 'tasks:view', title: 'Tarefas', detail: 'Trabalho em aberto' },
-  {
-    target: 'finance',
-    permission: 'receivables:view',
-    title: 'Recebíveis',
-    detail: 'Parcelas e pagamentos',
-  },
-  {
-    target: 'reports',
-    permission: 'reports:view',
-    title: 'Relatórios',
-    detail: 'Consultas e exportações',
-  },
 ] as const;
 
 export function OperationalDashboard({
@@ -120,9 +126,9 @@ export function OperationalDashboard({
   const cards = data
     ? (
         [
+          ['Títulos vencidos', data.overdueReceivables, 'finance'],
           ['Clientes ativos', data.activeClients, 'clients'],
           ['Processos ativos', data.activeMatters, 'matters'],
-          ['Títulos vencidos', data.overdueReceivables, 'finance'],
           ['Tarefas abertas', data.openTasks, 'tasks'],
         ] as const
       ).filter(([, , target]) => allowedTargets.has(target))
@@ -132,7 +138,7 @@ export function OperationalDashboard({
       <header className="page-title">
         <div>
           <h1>Visão geral</h1>
-          <span>Indicadores operacionais e consulta de recebíveis por período.</span>
+          <span>Acompanhe contas, recebimentos e a operação da equipe em um só lugar.</span>
         </div>
         {permissions.includes('notifications:view') && (
           <button className="secondary" onClick={() => navigate('notifications')}>

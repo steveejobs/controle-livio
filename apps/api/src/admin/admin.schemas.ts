@@ -1,28 +1,75 @@
 import { z } from 'zod';
-import { permissionActions, permissionResources } from '@livio/shared';
+import {
+  individualPermissionCodes,
+  missingIndividualPermissions,
+  permissionActions,
+  permissionResources,
+} from '@livio/shared';
 
 const roleIdsSchema = z
   .array(z.string().uuid())
-  .min(1)
   .max(20)
   .refine((ids) => new Set(ids).size === ids.length, 'Selecione perfis distintos');
 
-export const createUserSchema = z.object({
-  email: z
-    .string()
-    .email()
-    .max(320)
-    .transform((value) => value.trim().toLowerCase()),
-  fullName: z.string().trim().min(2).max(200),
-  clientId: z.string().uuid().optional(),
-  roleIds: roleIdsSchema,
-  delivery: z.enum(['LINK', 'EMAIL']).default('LINK'),
-});
+const individualPermissionsSchema = z
+  .array(z.enum(individualPermissionCodes))
+  .min(1)
+  .max(individualPermissionCodes.length)
+  .refine((values) => new Set(values).size === values.length, 'Permissões duplicadas')
+  .superRefine((values, context) => {
+    if (missingIndividualPermissions(values).length)
+      context.addIssue({
+        code: 'custom',
+        message: 'Selecione as permissões de consulta necessárias às ações escolhidas',
+      });
+  });
+
+function validateAccessMode(
+  value: {
+    roleIds: readonly string[];
+    individualPermissions?: readonly string[];
+    clientId?: string | null;
+  },
+  context: z.RefinementCtx,
+) {
+  if (
+    value.individualPermissions
+      ? value.roleIds.length > 0 || Boolean(value.clientId)
+      : value.roleIds.length === 0
+  )
+    context.addIssue({
+      code: 'custom',
+      path: ['roleIds'],
+      message:
+        'Escolha perfis compartilhados ou permissões individuais de um profissional, sem combinar os dois',
+    });
+}
+
+export const createUserSchema = z
+  .object({
+    email: z
+      .string()
+      .email()
+      .max(320)
+      .transform((value) => value.trim().toLowerCase()),
+    fullName: z.string().trim().min(2).max(200),
+    clientId: z.string().uuid().optional(),
+    roleIds: roleIdsSchema,
+    individualPermissions: individualPermissionsSchema.optional(),
+    delivery: z.enum(['LINK', 'EMAIL']).default('LINK'),
+  })
+  .strict()
+  .superRefine(validateAccessMode);
 
 export const userStatusSchema = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED', 'ARCHIVED']) });
 export const userRolesSchema = z
-  .object({ roleIds: roleIdsSchema, clientId: z.string().uuid().nullable().optional() })
-  .strict();
+  .object({
+    roleIds: roleIdsSchema,
+    clientId: z.string().uuid().nullable().optional(),
+    individualPermissions: individualPermissionsSchema.optional(),
+  })
+  .strict()
+  .superRefine(validateAccessMode);
 
 export const accessAlertSettingsSchema = z
   .object({

@@ -8,6 +8,8 @@ for (const viewport of [
   test(`first-visit spotlight tour, minimize/expand, discreet replay and SVG icons work at ${viewport.width}px`, async ({
     page,
   }) => {
+    // The full tour includes reload and an accessibility scan; retain individual assertion deadlines.
+    test.setTimeout(60_000);
     await page.setViewportSize(viewport);
     await page.emulateMedia({ reducedMotion: 'reduce' });
 

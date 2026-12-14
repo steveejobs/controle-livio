@@ -145,8 +145,15 @@ async function request(
 }
 
 async function responseError(response: Response): Promise<ApiError> {
-  const body = (await response.json().catch(() => ({}))) as { message?: string; code?: string };
-  return new ApiError(response.status, body.message ?? 'A operação não foi concluída.', body.code);
+  const body = (await response.json().catch(() => null)) as {
+    message?: unknown;
+    code?: unknown;
+  } | null;
+  return new ApiError(
+    response.status,
+    typeof body?.message === 'string' ? body.message : 'A operação não foi concluída.',
+    typeof body?.code === 'string' ? body.code : undefined,
+  );
 }
 
 async function sendAndParse<T>(
@@ -158,11 +165,12 @@ async function sendAndParse<T>(
 ): Promise<T> {
   const response = await request(path, init, signal, accessToken, organizationId);
   if (response.status === 204) return undefined as T;
-  const body = (await response.json().catch(() => ({}))) as { message?: string; code?: string } & T;
-  if (!response.ok) {
-    throw new ApiError(response.status, body.message ?? 'A operação não foi concluída.', body.code);
+  if (!response.ok) throw await responseError(response);
+  try {
+    return (await response.json()) as T;
+  } catch {
+    throw new ApiError(502, 'O sistema recebeu uma resposta inválida. Tente novamente.');
   }
-  return body;
 }
 
 export async function api<T>(
@@ -177,7 +185,12 @@ export async function api<T>(
   const { data: sessionData } = await createSupabaseBrowserClient().auth.getSession();
   const accessToken = sessionData.session?.access_token ?? null;
   const cacheKey = `${accessToken ?? 'anonymous'}:${organizationId ?? 'default'}:${path}`;
-  const cacheable = method === 'GET' && !sessionPaths.has(path) && !init.headers && !init.body;
+  const cacheable =
+    method === 'GET' &&
+    !sessionPaths.has(path) &&
+    init.cache !== 'no-store' &&
+    !init.headers &&
+    !init.body;
   if (signal?.aborted) throw new DOMException('Requisição cancelada', 'AbortError');
   if (cacheable) {
     const cached = responseCache.get(cacheKey);
@@ -208,7 +221,7 @@ export async function api<T>(
     return subscribeToRead<T>(entry, signal);
   }
 
-  if (invalidatesReadCache) invalidateReads();
+  if (invalidatesReadCache || (method === 'GET' && init.cache === 'no-store')) invalidateReads();
   const body = await sendAndParse<T>(path, init, signal, accessToken, organizationId);
   if (invalidatesReadCache) invalidateReads();
   return body;

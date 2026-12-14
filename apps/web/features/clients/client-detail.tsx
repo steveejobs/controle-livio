@@ -1166,7 +1166,9 @@ export function ClientDetail({
                     </label>
                   )}
                   <ServiceSelection disabled={saving} />
-                  <ContractHearings disabled={saving} onChange={setContractHearings} />
+                  {permissions.includes('calendar:create') && (
+                    <ContractHearings disabled={saving} onChange={setContractHearings} />
+                  )}
                   {canViewReceivables && (
                     <label className="form-wide">
                       Cobrança deste contrato

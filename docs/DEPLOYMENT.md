@@ -57,6 +57,22 @@ npm run build
 
 A CI deve validar também Auth/RLS/Storage, financeiro concorrente, navegador integrado, scanner, email de captura e recuperação descartável. Consulte [a homologação](HOMOLOGACAO_2026_11_22.md). Não executar testes de escrita com credenciais do banco compartilhado.
 
+## Compatibilidade da interface de relatórios
+
+A revisão financeira utiliza GET /v1/reports/:report/page, com paginação validada e exportação CSV integral na rota existente. Atualize e confira a API da mesma revisão antes de promover a web. O frontend novo depende dessa rota; a API preserva as rotas anteriores. Não aplicar migrations automaticamente durante o deploy.
+
+## Sequência de fechamento desta revisão
+
+O checkout local de trabalho deriva do commit `2c04612f03d3f734770e86cc4adc4a9cad25848d`. A integração Git e a publicação são manuais pelo proprietário; não executar deploy automático ou aplicar migrations a partir da instalação. A prova PostgreSQL nativa sintética passou para as políticas e a restauração, mas não substitui o gate integrado.
+
+1. Conferir o patch/manifesto privado, incluindo o seletor de permissões individuais e o helper de acesso financeiro (arquivos novos). Registrar o commit da candidata na branch de trabalho e executar os workflows existentes no PR, sem promover a produção. Verificar previamente as configurações de deploy automático da Vercel.
+2. Exigir Quality (aplicação, Supabase, financeiro e restore), Storage recovery e Scanner package aprovados no mesmo commit. Incluir o caso de permissões individuais com Auth/Data API reais e a prova de confidencialidade POR-001.
+3. Conferir backup restaurável e destino antes da operação separada de banco. A leitura de 14/12/2026 encontrou 26 das 27 migrations aplicadas no ref persistente; falta `20261203100000_client_portal_confidentiality.sql`. Aplicação exige autorização específica e validação das políticas; não contornar guard de ambiente ou destino. Nunca restaurar sobre o banco do cliente para testar.
+4. Após aprovação da candidata, integrar à main e publicar manualmente a API antes da web por causa da rota de relatórios paginados. Manter os deployments de rollback. Não trocar o scanner sem necessidade.
+5. Validar o proprietário e a secretária de uma organização autorizada: convite, login, permissões individuais, agenda, cobrança, pagamento, documentos e assinatura. Confirmar recuperação por e-mail e entrega dos resumos de acesso nos horários escolhidos. O Cron existente usa despacho HMAC por minuto; não basta um status de execução SQL para afirmar que a notificação chegou. Não reconfigurar o Cron sem autorização específica.
+
+A hospedagem gratuita continua sujeita aos limites e às condições de uso dos provedores; a prova técnica não concede licença de uso comercial. Sem contratação de infraestrutura adicional.
+
 ## Preparação e promoção
 
 1. Registre a versão Git e os deployments atuais para rollback.

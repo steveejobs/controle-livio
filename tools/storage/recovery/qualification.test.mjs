@@ -1023,7 +1023,7 @@ test('REC65 suspended admission remains 401 while admitted missing permission re
   );
   assert.deepEqual(
     [...section.matchAll(/row.http.at\(-1\).http, (\d+)/g)].map((m) => Number(m[1])),
-    [400, 201, 409, 404, 401, 401, 403, 403, 201, 409],
+    [400, 201, 409, 404, 401, 401, 401, 200, 403, 403, 201, 409],
   );
   assert.ok(section.includes('suspendedBefore'));
   const guard = readFileSync(
@@ -1127,11 +1127,13 @@ test('REC66 REC-X10 reaches later decisions and rejects any snapshot mutation (l
       },
       memberId: 'member',
       authToken: 'synthetic-token',
+      freshAuthToken: async () => 'synthetic-fresh-token',
     },
     foreign = { actor: { organizationId: 'synthetic-foreign' } };
   const previousUrl = process.env.NEXT_PUBLIC_API_URL;
   const requests = [];
   let memberStatus = 'ACTIVE',
+    revoked = false,
     permitted = true,
     terminalDecision = false,
     mutateOnDenial = false,
@@ -1142,7 +1144,11 @@ test('REC66 REC-X10 reaches later decisions and rejects any snapshot mutation (l
     requests.push(req.method + ' ' + req.url);
     const number = requests.length;
     let status = 200;
-    if (memberStatus === 'SUSPENDED') status = 401;
+    if (
+      memberStatus === 'SUSPENDED' ||
+      (revoked && req.headers.authorization === 'Bearer synthetic-token')
+    )
+      status = 401;
     else if (!permitted) status = 403;
     else if (req.url.includes('foreign-incident')) status = 404;
     else if (number === 2) status = 400;
@@ -1150,8 +1156,8 @@ test('REC66 REC-X10 reaches later decisions and rejects any snapshot mutation (l
       status = 201;
       persisted.generation = 1;
       persisted.audit = 1;
-    } else if (number === 4 || number === 11) status = 409;
-    else if (number === 10) {
+    } else if (number === 4 || number === 13) status = 409;
+    else if (number === 12) {
       status = 201;
       retained = true;
     }
@@ -1183,6 +1189,7 @@ test('REC66 REC-X10 reaches later decisions and rejects any snapshot mutation (l
         }),
         update: async ({ data }) => {
           memberStatus = data.status;
+          if (memberStatus === 'SUSPENDED') revoked = true;
         },
       },
       rolePermission: {
@@ -1211,7 +1218,7 @@ test('REC66 REC-X10 reaches later decisions and rejects any snapshot mutation (l
   const exhaustedDouble = async (_r, input) =>
     input === own
       ? { id: 'own-incident', operationId: 'operation' }
-      : requests.length > 8
+      : requests.length > 10
         ? { id: 'retained-incident', operationId: 'retained-op' }
         : { id: 'foreign-incident' };
   try {
@@ -1229,13 +1236,14 @@ test('REC66 REC-X10 reaches later decisions and rejects any snapshot mutation (l
     );
     assert.deepEqual(
       row.http.map((result) => result.http),
-      [200, 400, 201, 409, 404, 401, 401, 403, 403, 201, 409],
+      [200, 400, 201, 409, 404, 401, 401, 401, 200, 403, 403, 201, 409],
     );
-    assert.equal(requests.length, 11);
+    assert.equal(requests.length, 13);
     assert.equal(terminalDecision, true);
     assert.equal(own.authToken, 'synthetic-token');
     assert.deepEqual(persisted, { generation: 1, audit: 1 });
     memberStatus = 'ACTIVE';
+    revoked = false;
     permitted = true;
     terminalDecision = false;
     requests.length = 0;

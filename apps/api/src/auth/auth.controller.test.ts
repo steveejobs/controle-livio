@@ -46,10 +46,15 @@ describe('AuthController organization discovery', () => {
 describe('AuthController access history', () => {
   it('records each authenticated session once and updates the last login time', async () => {
     const prisma = {
-      activityEvent: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
-      user: { update: vi.fn().mockResolvedValue({}) },
-      $transaction: vi.fn(async (operations: Promise<unknown>[]) => Promise.all(operations)),
+      activityEvent: {
+        createMany: vi.fn().mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 }),
+      },
+      user: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      $transaction: vi.fn(),
     };
+    prisma.$transaction.mockImplementation(async (operation: (target: typeof prisma) => unknown) =>
+      operation(prisma),
+    );
     const controller = new AuthController(prisma as never);
     const actor: AuthenticatedActor = {
       userId: '11111111-1111-4111-8111-111111111111',
@@ -66,6 +71,14 @@ describe('AuthController access history', () => {
     expect(firstEvent.data[0].id).toBe(secondEvent.data[0].id);
     expect(firstEvent.data[0].type).toBe('SYSTEM_ACCESS');
     expect(firstEvent.data[0].actorUserId).toBe(actor.userId);
-    expect(prisma.user.update).toHaveBeenCalledTimes(2);
+    expect(prisma.user.updateMany).toHaveBeenCalledTimes(1);
+    expect(prisma.user.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: actor.userId,
+        organizationId: actor.organizationId,
+        OR: [{ lastLoginAt: null }, { lastLoginAt: { lt: firstEvent.data[0].occurredAt } }],
+      },
+      data: { lastLoginAt: firstEvent.data[0].occurredAt },
+    });
   });
 });

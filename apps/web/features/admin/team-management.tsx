@@ -1,6 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { missingIndividualPermissions, type PermissionCode } from '@livio/shared';
+import {
+  IndividualPermissionPicker,
+  individualCodesFromRoles,
+} from './individual-permission-picker';
 import { ApiError, api } from '../../lib/api';
 import { useApiData } from '../shared/use-api-data';
 import { PortalClientField } from './portal-client-field';
@@ -28,15 +33,43 @@ export function TeamManagement({
   const [busy, setBusy] = useState(false);
   const [alertsEnabled, setAlertsEnabled] = useState(false);
   const [alertTimes, setAlertTimes] = useState<string[]>([]);
-  const accessAlertsReady = Boolean(accessAlerts.data && alertTimes.length);
+  const accessAlertsReady = Boolean(
+    accessAlerts.data && !accessAlerts.loading && !accessAlerts.error && alertTimes.length,
+  );
+  const rolesReady = Boolean(roles.data?.length && !roles.loading && !roles.error);
   const [delivery, setDelivery] = useState<'LINK' | 'EMAIL'>('LINK');
   const [invitationUrl, setInvitationUrl] = useState<string>();
   const [recoveryUrl, setRecoveryUrl] = useState<string>();
   const [inviteRoleId, setInviteRoleId] = useState('');
+  const [personalizeInvite, setPersonalizeInvite] = useState(false);
+  const [inviteCodes, setInviteCodes] = useState<PermissionCode[]>([]);
   const [inviteClientId, setInviteClientId] = useState('');
   const [editingUser, setEditingUser] = useState<AdminUser>();
   const editorTrigger = useRef<HTMLButtonElement>(null);
-  const portalInvite = roles.data?.some(({ id, key }) => id === inviteRoleId && key === 'client');
+  const inviteRole = roles.data?.find(({ id }) => id === inviteRoleId);
+  const portalInvite = inviteRole?.key === 'client';
+  const canPersonalizeInvite =
+    canManageRoles && Boolean(inviteRole && !['administrator', 'client'].includes(inviteRole.key));
+  const inviteReady =
+    rolesReady &&
+    Boolean(inviteRoleId) &&
+    (!personalizeInvite ||
+      (canPersonalizeInvite &&
+        inviteCodes.length > 0 &&
+        missingIndividualPermissions(inviteCodes).length === 0));
+  const accessTimeZone = accessAlerts.data?.timezone;
+  const accessDate = (date?: string | null) => {
+    if (!date) return 'Sem acesso registrado';
+    try {
+      return new Intl.DateTimeFormat('pt-BR', {
+        dateStyle: 'short',
+        timeStyle: 'short',
+        timeZone: accessTimeZone ?? 'UTC',
+      }).format(new Date(date));
+    } catch {
+      return 'Data indisponível';
+    }
+  };
 
   const closeEditor = () => {
     setEditingUser(undefined);
@@ -102,6 +135,7 @@ export function TeamManagement({
 
   const create = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!inviteReady) return;
     setBusy(true);
     setFeedback(undefined);
     const target = event.currentTarget;
@@ -112,7 +146,9 @@ export function TeamManagement({
         body: JSON.stringify({
           email: form.get('email'),
           fullName: form.get('fullName'),
-          roleIds: [inviteRoleId],
+          ...(personalizeInvite
+            ? { roleIds: [], individualPermissions: inviteCodes }
+            : { roleIds: [inviteRoleId] }),
           ...(portalInvite ? { clientId: inviteClientId } : {}),
           delivery,
         }),
@@ -127,6 +163,8 @@ export function TeamManagement({
       target.reset();
       setInviteRoleId('');
       setInviteClientId('');
+      setPersonalizeInvite(false);
+      setInviteCodes([]);
       users.reload();
     } catch (caught) {
       setFeedback(
@@ -185,6 +223,27 @@ export function TeamManagement({
             E-mail
             <input required name="email" type="email" />
           </label>
+          {roles.loading && (
+            <p className="form-wide" role="status">
+              Carregando os perfis de acesso…
+            </p>
+          )}
+          {roles.error && (
+            <div className="notice notice-error form-wide" role="alert">
+              Não foi possível carregar os perfis.{' '}
+              <button type="button" className="secondary" onClick={roles.reload}>
+                Tentar novamente
+              </button>
+            </div>
+          )}
+          {roles.data && !roles.data.length && !roles.loading && (
+            <p className="form-wide" role="status">
+              Ainda não há perfis disponíveis.{' '}
+              {canManageRoles
+                ? 'Atualize as permissões padrão ao final desta página antes de convidar alguém.'
+                : 'Peça ao administrador para configurar os perfis.'}
+            </p>
+          )}
           <label>
             Perfil de acesso
             <select
@@ -193,8 +252,10 @@ export function TeamManagement({
               onChange={(event) => {
                 setInviteRoleId(event.target.value);
                 setInviteClientId('');
+                setPersonalizeInvite(false);
+                setInviteCodes([]);
               }}
-              disabled={busy}
+              disabled={busy || !rolesReady}
             >
               <option value="" disabled>
                 Selecione
@@ -206,6 +267,28 @@ export function TeamManagement({
               ))}
             </select>
           </label>
+          {canPersonalizeInvite && (
+            <label className="checkbox-label form-wide">
+              <input
+                type="checkbox"
+                checked={personalizeInvite}
+                disabled={busy}
+                onChange={(event) => {
+                  if (event.target.checked && inviteRole)
+                    setInviteCodes(individualCodesFromRoles([inviteRole]));
+                  setPersonalizeInvite(event.target.checked);
+                }}
+              />
+              Personalizar permissões no convite
+            </label>
+          )}
+          {personalizeInvite && canPersonalizeInvite && (
+            <IndividualPermissionPicker
+              value={inviteCodes}
+              onChange={setInviteCodes}
+              disabled={busy}
+            />
+          )}
           {portalInvite && (
             <PortalClientField
               clientId={inviteClientId}
@@ -232,7 +315,7 @@ export function TeamManagement({
           <button
             className="primary form-wide"
             disabled={
-              busy || !inviteRoleId || (portalInvite && (!canViewClients || !inviteClientId))
+              busy || !inviteReady || (portalInvite && (!canViewClients || !inviteClientId))
             }
           >
             {busy
@@ -327,11 +410,17 @@ export function TeamManagement({
           <div className="form-wide">
             <p className="eyebrow">Segurança da equipe</p>
             <h2>Resumo de acessos</h2>
-            <p>Registra cada entrada e reúne os acessos em notificações nos horários escolhidos.</p>
+            <p>
+              Os administradores ativos recebem um resumo com nomes e horários dos novos acessos.
+              Escolha até cinco horários no fuso do escritório; sem novos acessos, não há resumo.
+            </p>
           </div>
           {accessAlerts.error && (
             <div className="notice notice-error form-wide" role="alert">
-              {accessAlerts.error.message}
+              Não foi possível carregar os horários. Nenhuma alteração foi salva.{' '}
+              <button type="button" className="secondary" onClick={accessAlerts.reload}>
+                Tentar novamente
+              </button>
             </div>
           )}
           {!accessAlertsReady && !accessAlerts.error && (
@@ -343,7 +432,7 @@ export function TeamManagement({
             <input
               type="checkbox"
               checked={alertsEnabled}
-              disabled={!accessAlertsReady}
+              disabled={busy || !accessAlertsReady}
               onChange={(event) => setAlertsEnabled(event.target.checked)}
             />
             Receber resumo automático de acessos
@@ -356,6 +445,7 @@ export function TeamManagement({
                   type="time"
                   step={300}
                   required={alertsEnabled}
+                  disabled={busy || !accessAlertsReady}
                   value={time}
                   onChange={(event) =>
                     setAlertTimes((current) =>
@@ -370,6 +460,7 @@ export function TeamManagement({
                     type="button"
                     className="table-action"
                     aria-label={`Remover horário ${index + 1}`}
+                    disabled={busy || !accessAlertsReady}
                     onClick={() =>
                       setAlertTimes((current) => current.filter((_, i) => i !== index))
                     }
@@ -384,7 +475,7 @@ export function TeamManagement({
             <button
               type="button"
               className="secondary"
-              disabled={!accessAlertsReady || alertTimes.length >= 5}
+              disabled={busy || !accessAlertsReady || alertTimes.length >= 5}
               onClick={() =>
                 setAlertTimes((current) => {
                   const available = ['09:00', '12:00', '15:00', '18:00', '20:00'].find(
@@ -403,11 +494,6 @@ export function TeamManagement({
           </button>
         </form>
       )}
-      {(users.error || roles.error) && (
-        <div className="notice notice-error" role="alert">
-          {users.error?.message || roles.error?.message}
-        </div>
-      )}
       <section className="section-block" data-reveal>
         <div className="section-heading">
           <div>
@@ -421,6 +507,7 @@ export function TeamManagement({
             user={editingUser}
             roles={roles.data}
             canViewClients={canViewClients}
+            canPersonalize={canManageRoles}
             onCancel={closeEditor}
             onSaved={() => {
               closeEditor();
@@ -429,72 +516,114 @@ export function TeamManagement({
             }}
           />
         )}
-        <div
-          className="surface table-wrap"
-          role="region"
-          aria-label="Usuários cadastrados"
-          tabIndex={0}
-        >
-          <table>
-            <thead>
-              <tr>
-                <th>Nome</th>
-                <th>E-mail</th>
-                <th>Perfil de acesso</th>
-                <th>Status</th>
-                {canManageUsers && <th>Ações</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {users.data?.map((user) => (
-                <tr key={user.id}>
-                  <td>{user.fullName ?? user.name ?? '—'}</td>
-                  <td>{user.email}</td>
-                  <td>{user.roles?.map(({ role }) => role.name).join(', ') || '—'}</td>
-                  <td>
-                    <span className="badge">{user.status}</span>
-                  </td>
-                  {canManageUsers && (
+        {users.error ? (
+          <div className="notice notice-error" role="alert">
+            Não foi possível carregar a equipe.{' '}
+            <button type="button" className="secondary" onClick={users.reload}>
+              Tentar novamente
+            </button>
+          </div>
+        ) : users.loading && !users.data?.length ? (
+          <p className="surface" role="status">
+            Carregando os usuários cadastrados…
+          </p>
+        ) : !users.data?.length ? (
+          <div className="surface empty">
+            <strong>Nenhum usuário cadastrado</strong>
+            <span>
+              {canManageUsers && canViewRoles
+                ? 'Preencha o convite acima para adicionar um profissional ou cliente. Cada pessoa utiliza sua própria conta e possui permissões individuais.'
+                : 'Os membros autorizados do escritório aparecerão aqui.'}
+            </span>
+          </div>
+        ) : (
+          <div
+            className="surface table-wrap"
+            role="region"
+            aria-label="Usuários cadastrados"
+            aria-busy={users.loading}
+            tabIndex={0}
+          >
+            {users.loading && <p role="status">Atualizando a equipe…</p>}
+            <table>
+              <thead>
+                <tr>
+                  <th>Nome</th>
+                  <th>E-mail</th>
+                  <th>Perfil de acesso</th>
+                  <th>Status</th>
+                  <th>Último acesso ({accessTimeZone ?? 'UTC'})</th>
+                  {canManageUsers && <th>Ações</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {users.data?.map((user) => (
+                  <tr key={user.id}>
+                    <td>{user.fullName ?? user.name ?? '—'}</td>
+                    <td>{user.email}</td>
+                    <td>{user.roles?.map(({ role }) => role.name).join(', ') || '—'}</td>
                     <td>
-                      <div className="inline-control">
-                        {user.status === 'ACTIVE' &&
-                          canViewRoles &&
-                          Boolean(roles.data?.length) && (
-                            <button
-                              className="table-action"
-                              disabled={busy}
-                              onClick={(event) => {
-                                editorTrigger.current = event.currentTarget;
-                                setEditingUser(user);
-                              }}
-                            >
-                              Alterar perfis
-                            </button>
-                          )}
-                        <button
-                          className="table-action"
-                          disabled={busy}
-                          onClick={() => void setStatus(user)}
-                        >
-                          {user.status === 'ACTIVE' ? 'Suspender' : 'Reativar'}
-                        </button>
-                        {user.status === 'ACTIVE' && (
+                      <span className="badge">
+                        {user.status === 'ACTIVE'
+                          ? 'Ativo'
+                          : user.status === 'SUSPENDED'
+                            ? 'Suspenso'
+                            : user.status === 'INVITED'
+                              ? 'Convidado'
+                              : user.status}
+                      </span>
+                    </td>
+                    <td>{accessDate(user.lastLoginAt)}</td>
+                    {canManageUsers && (
+                      <td>
+                        <div className="inline-control">
+                          {user.status === 'ACTIVE' &&
+                            canViewRoles &&
+                            Boolean(roles.data?.length) && (
+                              <button
+                                className="table-action"
+                                disabled={busy}
+                                aria-disabled={users.loading || undefined}
+                                onClick={(event) => {
+                                  if (users.loading) return;
+                                  editorTrigger.current = event.currentTarget;
+                                  setEditingUser(user);
+                                }}
+                              >
+                                Alterar perfis
+                              </button>
+                            )}
                           <button
                             className="table-action"
                             disabled={busy}
-                            onClick={() => void createRecoveryLink(user)}
+                            aria-disabled={users.loading || undefined}
+                            onClick={() => {
+                              if (!users.loading) void setStatus(user);
+                            }}
                           >
-                            Redefinir senha
+                            {user.status === 'ACTIVE' ? 'Suspender' : 'Reativar'}
                           </button>
-                        )}
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                          {user.status === 'ACTIVE' && (
+                            <button
+                              className="table-action"
+                              disabled={busy}
+                              aria-disabled={users.loading || undefined}
+                              onClick={() => {
+                                if (!users.loading) void createRecoveryLink(user);
+                              }}
+                            >
+                              Redefinir senha
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
       {canManageRoles && (
         <>

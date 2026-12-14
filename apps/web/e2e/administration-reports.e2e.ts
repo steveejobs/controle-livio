@@ -18,6 +18,7 @@ const reports = [
 ];
 
 for (const viewport of [
+  { width: 320, height: 800 },
   { width: 360, height: 800 },
   { width: 1440, height: 900 },
 ]) {
@@ -47,11 +48,43 @@ for (const viewport of [
     }> = [];
     const pipelines: Array<Record<string, unknown>> = [];
     const users: Array<Record<string, unknown>> = [];
-    const roles = [
+    const roles: Array<{
+      id: string;
+      key: string;
+      name: string;
+      permissions?: Array<{ permission: { resource: string; action: string } }>;
+    }> = [
       { id: 'role-lawyer', key: 'lawyer', name: 'Advogado' },
-      { id: 'role-secretary', key: 'secretary', name: 'Secretaria' },
+      {
+        id: 'role-secretary',
+        key: 'secretary',
+        name: 'Secretaria',
+        permissions: [
+          { permission: { resource: 'calendar', action: 'view' } },
+          { permission: { resource: 'reports', action: 'view' } },
+        ],
+      },
       { id: 'role-client', key: 'client', name: 'Cliente' },
     ];
+    const assignedRoles = (id: string, submitted: Record<string, unknown> | null) => {
+      const codes = submitted?.individualPermissions as string[] | undefined;
+      if (codes)
+        return [
+          {
+            role: {
+              id: 'private-' + id,
+              key: 'individual-' + id,
+              name: 'Permissões individuais',
+              permissions: codes.map((code) => {
+                const [resource, action] = code.split(':');
+                return { permission: { resource, action } };
+              }),
+            },
+          },
+        ];
+      const roleIds = submitted?.roleIds as string[] | undefined;
+      return roles.filter(({ id }) => roleIds?.includes(id)).map((role) => ({ role }));
+    };
     let accessAlertSettings = { enabled: false, times: ['09:00'], timezone: 'America/Sao_Paulo' };
     let rejectNextExport = false;
     await page.route('**/v1/**', async (route) => {
@@ -61,7 +94,7 @@ for (const viewport of [
       const method = request.method();
       const submitted = request.postDataJSON() as Record<string, unknown> | null;
       let body: unknown;
-      if (path === '/v1/audit-logs/module-views' && method === 'POST') {
+      if (['/v1/audit-logs/module-views', '/v1/auth/access'].includes(path) && method === 'POST') {
         body = { recorded: true };
       } else if (path === '/v1/auth/me') {
         body = {
@@ -82,6 +115,7 @@ for (const viewport of [
             isAdministrator: true,
           },
           organization: { name: 'Organização QA' },
+          membershipId: 'synthetic-membership',
         };
       } else if (path === '/v1/dashboard/summary') {
         body = {
@@ -102,14 +136,15 @@ for (const viewport of [
         } as typeof accessAlertSettings;
         body = accessAlertSettings;
       } else if (path === '/v1/admin/users' && method === 'POST') {
-        const roleIds = submitted?.roleIds as string[] | undefined;
+        const userId = `user-${users.length + 1}`;
         const user = {
-          id: `user-${users.length + 1}`,
+          id: userId,
           status: 'ACTIVE',
           email: submitted?.email,
           fullName: submitted?.fullName,
           clientId: submitted?.clientId,
-          roles: roles.filter(({ id }) => roleIds?.includes(id)).map((role) => ({ role })),
+          roles: assignedRoles(userId, submitted),
+          lastLoginAt: '2026-12-01T12:15:00.000Z',
         };
         users.push(user);
         body = {
@@ -124,13 +159,12 @@ for (const viewport of [
       } else if (path === '/v1/admin/users/user-1/status' && method === 'PATCH') {
         users[0] = { ...users[0], status: submitted?.status };
         body = users[0];
-      } else if (path === '/v1/admin/users/user-1/roles' && method === 'PATCH') {
-        const roleIds = submitted?.roleIds as string[] | undefined;
-        users[0] = {
-          ...users[0],
-          roles: roles.filter(({ id }) => roleIds?.includes(id)).map((role) => ({ role })),
-        };
-        body = users[0];
+      } else if (/^\/v1\/admin\/users\/user-\d+\/roles$/.test(path) && method === 'PATCH') {
+        const id = path.split('/')[4]!;
+        const index = users.findIndex((user) => user.id === id);
+        if (index < 0) throw new Error('Unknown synthetic user');
+        users[index] = { ...users[index], roles: assignedRoles(id, submitted) };
+        body = users[index];
       } else if (path === '/v1/clients' && method === 'GET') {
         body = { items: [{ id: 'client-qa', displayName: 'Cadastro Cliente QA' }], total: 1 };
       } else if (path === '/v1/admin/users/user-1/recovery-link' && method === 'POST') {
@@ -190,7 +224,26 @@ for (const viewport of [
         requests.push({ method, path, query: url.search });
         return;
       } else if (path.startsWith('/v1/reports/')) {
-        body = { basis: 'qa', rows: [] };
+        const reportPage = Number(url.searchParams.get('page') ?? 1);
+        const size = Number(url.searchParams.get('pageSize') ?? 50);
+        const total = path.endsWith('/reconciliation/page') ? 120 : 0;
+        const rows = Array.from(
+          { length: Math.max(0, Math.min(size, total - (reportPage - 1) * size)) },
+          (_, i) => ({
+            reference: 'QA-' + ((reportPage - 1) * size + i + 1),
+            currency: 'BRL',
+            payment_amount: '10.00',
+            status: 'CONFIRMED',
+          }),
+        );
+        body = {
+          basis: 'qa',
+          rows,
+          total,
+          page: reportPage,
+          pageSize: size,
+          pages: Math.ceil(total / size),
+        };
       } else {
         throw new Error(`Unexpected API request: ${method} ${path}`);
       }
@@ -204,19 +257,26 @@ for (const viewport of [
     });
 
     const navigate = async (label: string) => {
-      if (viewport.width === 360)
+      if (viewport.width <= 360)
         await page.getByRole('button', { name: 'Abrir navegação' }).click();
       await page.locator('#primary-navigation').getByRole('button', { name: label }).click();
     };
     await page.goto('/');
     await navigate('Usuários e permissões');
     await expect(page.getByRole('heading', { name: 'Equipe' })).toBeVisible();
+    await expect
+      .poll(
+        () => requests.filter((r) => r.path === '/v1/auth/access' && r.method === 'POST').length,
+      )
+      .toBe(1);
     await expect(page.getByRole('heading', { name: 'Resumo de acessos' })).toBeVisible();
     await page.getByLabel('Receber resumo automático de acessos').check();
     await page.getByLabel('Horário 1').fill('09:15');
     await page.getByRole('button', { name: 'Adicionar horário' }).click();
     await page.getByRole('button', { name: 'Salvar horários' }).click();
-    await expect(page.getByRole('status')).toContainText('Horários dos alertas');
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Horários dos alertas' }),
+    ).toBeVisible();
     expect(
       requests.find(
         (request) => request.path === '/v1/admin/access-alerts' && request.method === 'PATCH',
@@ -334,6 +394,89 @@ for (const viewport of [
     });
     expect(requests.filter((entry) => entry.path === '/v1/clients')).toHaveLength(0);
 
+    // Direct selection at invitation and editing must replace grants, not accumulate roles.
+    await page.getByLabel('Nome completo').fill('Secretaria individual QA');
+    await page.getByLabel('E-mail', { exact: true }).fill('individual@example.test');
+    await page.getByLabel('Perfil de acesso').selectOption('role-secretary');
+    await page.getByRole('combobox', { name: 'Como entregar o convite' }).selectOption('LINK');
+    await page.getByRole('checkbox', { name: 'Personalizar permissões no convite' }).check();
+    const invite = page.getByRole('group', { name: 'Permissões individuais do profissional' });
+    await expect(
+      invite.getByRole('checkbox', {
+        name: 'Relatórios financeiros · Consultar indicadores e valores',
+      }),
+    ).toBeChecked();
+    await invite.getByRole('button', { name: 'Limpar seleção' }).click();
+    await expect(page.getByRole('button', { name: 'Cadastrar e gerar convite' })).toBeDisabled();
+    await invite
+      .getByRole('checkbox', { name: 'Agenda · Criar compromissos', exact: true })
+      .check();
+    await expect(page.getByRole('button', { name: 'Cadastrar e gerar convite' })).toBeDisabled();
+    await invite.getByRole('button', { name: 'Incluir consultas necessárias' }).click();
+    await invite
+      .getByRole('checkbox', { name: 'Agenda · Editar, concluir e cancelar', exact: true })
+      .check();
+    await invite.getByRole('checkbox', { name: 'Clientes · Consultar', exact: true }).check();
+    await expect(
+      invite.getByRole('checkbox', {
+        name: 'Relatórios financeiros · Consultar indicadores e valores',
+      }),
+    ).not.toBeChecked();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      viewport.width,
+    );
+    await page.getByRole('button', { name: 'Cadastrar e gerar convite' }).click();
+    const individualRow = page.getByRole('row').filter({ hasText: 'individual@example.test' });
+    await expect(individualRow.getByRole('cell', { name: 'Permissões individuais' })).toBeVisible();
+    await expect(individualRow.getByText('01/12/2026, 09:15', { exact: false })).toBeVisible();
+    const lastInvite = requests
+      .filter((r) => r.path === '/v1/admin/users' && r.method === 'POST')
+      .at(-1)?.body;
+    expect(lastInvite?.roleIds).toEqual([]);
+    expect((lastInvite?.individualPermissions as string[]).sort()).toEqual([
+      'calendar:create',
+      'calendar:update',
+      'calendar:view',
+      'clients:view',
+    ]);
+    await page.getByRole('button', { name: 'Ocultar link', exact: true }).click();
+    await individualRow.getByRole('button', { name: 'Alterar perfis' }).click();
+    const individualEditor = page.getByRole('form', { name: 'Perfis de Secretaria individual QA' });
+    await expect(
+      individualEditor.getByRole('checkbox', {
+        name: 'Personalizar permissões deste profissional',
+      }),
+    ).toBeChecked();
+    await expect(
+      individualEditor.getByRole('checkbox', { name: 'Agenda · Criar compromissos', exact: true }),
+    ).toBeChecked();
+    await individualEditor
+      .getByRole('checkbox', { name: 'Agenda · Criar compromissos', exact: true })
+      .uncheck();
+    await individualEditor
+      .getByRole('checkbox', { name: 'Agenda · Editar, concluir e cancelar', exact: true })
+      .uncheck();
+    await individualEditor
+      .getByRole('checkbox', { name: 'Tarefas · Consultar', exact: true })
+      .check();
+    await individualEditor.getByRole('button', { name: 'Salvar perfis' }).click();
+    await expect(individualRow.getByRole('button', { name: 'Alterar perfis' })).toBeFocused();
+    expect(
+      (
+        requests.filter((r) => r.path.endsWith('/user-3/roles')).at(-1)?.body
+          ?.individualPermissions as string[]
+      ).sort(),
+    ).toEqual(['calendar:view', 'clients:view', 'tasks:view']);
+    await individualRow.getByRole('button', { name: 'Alterar perfis' }).click();
+    await expect(
+      individualEditor.getByRole('checkbox', { name: 'Agenda · Criar compromissos', exact: true }),
+    ).not.toBeChecked();
+    await expect(
+      individualEditor.getByRole('checkbox', { name: 'Tarefas · Consultar', exact: true }),
+    ).toBeChecked();
+    await individualEditor.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await expect(professional.getByRole('cell', { name: 'Secretaria', exact: true })).toBeVisible();
+
     await page.getByLabel('Nome completo').fill('Cliente Portal QA');
     await page.getByLabel('E-mail', { exact: true }).fill('client-portal@example.test');
     await page.getByLabel('Perfil de acesso').selectOption('role-client');
@@ -397,7 +540,7 @@ for (const viewport of [
             .poll(() =>
               requests.some(
                 (request) =>
-                  request.path === '/v1/reports/received' &&
+                  request.path === '/v1/reports/received/page' &&
                   new URLSearchParams(request.query).get('groupBy') === group &&
                   new URLSearchParams(request.query).get('to') === '2026-11-30',
               ),
@@ -408,6 +551,20 @@ for (const viewport of [
       await expect
         .poll(() => requests.some((request) => request.path.startsWith(`/v1/reports/${report}`)))
         .toBe(true);
+      if (report === 'reconciliation') {
+        const table = page.getByRole('region', { name: 'Registros do relatório' });
+        await expect(table.locator('tbody tr')).toHaveCount(50);
+        await expect(page.getByText('Página 1 de 3 · 120 registros')).toBeVisible();
+        await expect(table.getByRole('columnheader', { name: 'Valor do pagamento' })).toBeVisible();
+        await expect(table.getByText('Confirmado', { exact: true })).toHaveCount(50);
+        await page.getByRole('button', { name: 'Próxima', exact: true }).click();
+        await expect(table.getByText('QA-51', { exact: true })).toBeVisible();
+        await page.getByRole('button', { name: 'Próxima', exact: true }).click();
+        await expect(table.locator('tbody tr')).toHaveCount(20);
+        await expect(page.getByRole('button', { name: 'Próxima', exact: true })).toBeDisabled();
+        await page.getByRole('button', { name: 'Anterior', exact: true }).click();
+        await expect(table.getByText('QA-51', { exact: true })).toBeVisible();
+      }
       await test.step(`export CSV ${report}`, async () => {
         // Chromium drops burst downloads after ten requests within one second
         // (LocalFrame::ShouldThrottleDownload). Exercise each export at a human

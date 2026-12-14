@@ -6,7 +6,7 @@ import {
   HttpStatus,
   type ExceptionFilter,
 } from '@nestjs/common';
-import { Prisma, postgresErrorCode } from '@livio/db';
+import { Prisma, isTransactionConflict, postgresErrorCode } from '@livio/db';
 import type { ApiErrorBody } from '@livio/shared';
 
 export function sanitizeRequestPath(path: string): string {
@@ -101,17 +101,13 @@ export class ApiExceptionFilter implements ExceptionFilter {
   }
 
   private databaseError(exception: unknown): { status: number; message: string } | undefined {
-    if (!(exception instanceof Prisma.PrismaClientKnownRequestError)) return undefined;
-
-    if (
-      exception.code === 'P2010' &&
-      ['40001', '40P01'].includes(postgresErrorCode(exception) ?? '')
-    )
+    if (isTransactionConflict(exception))
       return {
         status: HttpStatus.CONFLICT,
         message: 'Os dados mudaram durante a operação. Atualize a tela e tente novamente.',
       };
 
+    if (!(exception instanceof Prisma.PrismaClientKnownRequestError)) return undefined;
     switch (exception.code) {
       case 'P2002':
         return {
@@ -129,11 +125,6 @@ export class ApiExceptionFilter implements ExceptionFilter {
         return {
           status: HttpStatus.NOT_FOUND,
           message: 'O registro não foi encontrado. Atualize a tela e tente novamente.',
-        };
-      case 'P2034':
-        return {
-          status: HttpStatus.CONFLICT,
-          message: 'Os dados mudaram durante a operação. Atualize a tela e tente novamente.',
         };
       default:
         return undefined;

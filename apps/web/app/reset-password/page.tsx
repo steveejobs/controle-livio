@@ -26,15 +26,32 @@ export default function ResetPasswordPage() {
       setBusy(false);
       return;
     }
-    const { error } = await createSupabaseBrowserClient().auth.updateUser({ password });
-    setMessage({
-      text: error
-        ? 'Não foi possível alterar a senha. Solicite um novo link.'
-        : 'Senha alterada. Abrindo o sistema…',
-      error: Boolean(error),
-    });
-    setBusy(false);
-    if (!error) router.push('/');
+    try {
+      const auth = createSupabaseBrowserClient().auth;
+      const { data, error: sessionError } = await auth.getUser();
+      if (sessionError || !data.user) {
+        setMessage({
+          text: 'Não há uma sessão válida para redefinir a senha. Abra o link recebido ou solicite outro.',
+          error: true,
+        });
+        return;
+      }
+      const { error } = await auth.updateUser({ password });
+      setMessage({
+        text: error
+          ? 'Não foi possível alterar a senha. Solicite um novo link ou confira os requisitos da senha.'
+          : 'Senha alterada. Abrindo o sistema…',
+        error: Boolean(error),
+      });
+      if (!error) router.push('/');
+    } catch {
+      setMessage({
+        text: 'O serviço de autenticação está indisponível. Tente novamente.',
+        error: true,
+      });
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -43,7 +60,10 @@ export default function ResetPasswordPage() {
         <ProductBrand />
         <header className="auth-heading">
           <h1 id="reset-title">Defina uma nova senha</h1>
-          <p>Use pelo menos 6 caracteres.</p>
+          <p>
+            Abra esta página pelo link de convite ou recuperação recebido. Use pelo menos 6
+            caracteres.
+          </p>
         </header>
         <form onSubmit={submit}>
           <PasswordField
@@ -73,6 +93,16 @@ export default function ResetPasswordPage() {
             {busy ? 'Salvando...' : 'Salvar nova senha'}
           </button>
         </form>
+        <div className="auth-actions">
+          <button
+            type="button"
+            className="link-button"
+            disabled={busy}
+            onClick={() => router.push('/')}
+          >
+            Voltar para entrar ou solicitar outro link
+          </button>
+        </div>
       </section>
     </main>
   );

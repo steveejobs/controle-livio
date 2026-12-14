@@ -153,3 +153,73 @@ for (const width of [360, 1440]) {
     );
   });
 }
+
+test('individual read-only expenses and agenda do not expose receivables or write controls at 320px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 820 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const calls: string[] = [];
+  const unexpected: string[] = [];
+  await page.route('**/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    calls.push(path);
+    let body: unknown;
+    if (path === '/v1/auth/me')
+      body = {
+        user: {
+          id: 'individual-qa',
+          email: 'restricted@example.test',
+          isAdministrator: false,
+          permissions: ['expenses:view', 'calendar:view'],
+        },
+        organization: { name: 'Synthetic QA' },
+      };
+    else if (path === '/v1/audit-logs/module-views') body = { recorded: true };
+    else if (path === '/v1/finance/expenses/approval-policy')
+      body = { required: true, canSubmitForApproval: false };
+    else if (path === '/v1/finance/expenses/summary') body = { currencies: [] };
+    else if (path === '/v1/finance/expenses/responsibles') body = [];
+    else if (path === '/v1/finance/expenses') body = { items: [], total: 0 };
+    else if (path === '/v1/calendar-events')
+      body = [
+        {
+          id: 'event-qa',
+          title: 'Compromisso de consulta',
+          type: 'OTHER',
+          status: 'SCHEDULED',
+          startsAt: '2035-01-01T12:00:00.000Z',
+          endsAt: '2035-01-01T13:00:00.000Z',
+          timezone: 'America/Sao_Paulo',
+        },
+      ];
+    else {
+      unexpected.push(path);
+      return route.fulfill({
+        status: 403,
+        json: { message: 'Denied' },
+        headers: { 'access-control-allow-origin': '*' },
+      });
+    }
+    await route.fulfill({ json: body, headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.goto('/');
+  await page.getByRole('heading', { name: 'Despesas', exact: true }).scrollIntoViewIfNeeded();
+  await expect.poll(() => calls.includes('/v1/finance/expenses')).toBe(true);
+  await expect(page.getByRole('button', { name: 'Nova despesa' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Nova cobrança' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Parcelas e recebíveis' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Salvar política' })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.getByRole('button', { name: 'Abrir navegação' }).click();
+  const nav = page.locator('#primary-navigation');
+  await expect(nav.getByRole('button', { name: 'Usuários e permissões' })).toHaveCount(0);
+  await expect(nav.getByRole('button', { name: 'Relatórios' })).toHaveCount(0);
+  await nav.getByRole('button', { name: 'Agenda', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Compromisso de consulta' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Novo compromisso' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Editar', exact: true })).toHaveCount(0);
+  expect(calls).not.toContain('/v1/finance/receivables');
+  expect(calls).not.toContain('/v1/finance/payments');
+  expect(unexpected).toEqual([]);
+});

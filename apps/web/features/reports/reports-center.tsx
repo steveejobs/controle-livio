@@ -6,7 +6,75 @@ import { ListExamplePreview, type GuidePoint, type PreviewItem } from '../shared
 import { formatMoney } from '../shared/format';
 import { useApiData } from '../shared/use-api-data';
 
-type ReportResult = { basis: string; rows: Array<Record<string, unknown>> };
+type ReportResult = {
+  basis: string;
+  rows: Array<Record<string, unknown>>;
+  total: number;
+  page: number;
+  pageSize: number;
+  pages: number;
+};
+const reportPageSize = 50;
+const columnLabels: Readonly<Record<string, string>> = {
+  period: 'Período',
+  currency: 'Moeda',
+  amount: 'Valor',
+  payments: 'Pagamentos',
+  installments: 'Parcelas',
+  client: 'Cliente',
+  matter: 'Processo',
+  lawyer: 'Advogado',
+  service: 'Serviço',
+  bucket: 'Faixa de atraso',
+  balance: 'Saldo',
+  due_date: 'Vencimento',
+  days_overdue: 'Dias de atraso',
+  expected_amount: 'Recebíveis previstos',
+  expected_expenses: 'Despesas previstas',
+  expenses_due: 'Despesas a vencer',
+  projected_net: 'Saldo projetado',
+  received_amount: 'Recebido',
+  paid_expenses: 'Despesas pagas',
+  net_cash: 'Saldo de caixa',
+  expected_receivables: 'Recebíveis previstos',
+  pending_approval_expenses: 'Despesas em aprovação',
+  open_installments: 'Parcelas em aberto',
+  confirmed_payments: 'Pagamentos confirmados',
+  approved_expenses: 'Despesas aprovadas',
+  paid_expense_count: 'Despesas quitadas',
+  paid_amount: 'Valor pago',
+  remaining_amount: 'Saldo restante',
+  overdue_balance: 'Saldo vencido',
+  overdue_installments: 'Parcelas vencidas',
+  oldest_due_date: 'Vencimento mais antigo',
+  reference: 'Referência',
+  payment_amount: 'Valor do pagamento',
+  allocated_amount: 'Valor alocado',
+  unapplied_amount: 'Valor sem alocação',
+  status: 'Situação',
+  id: 'Identificador',
+  installment_id: 'ID da parcela',
+  receivable_id: 'ID do recebível',
+  client_id: 'ID do cliente',
+  payment_id: 'ID do pagamento',
+  lawyer_id: 'ID do advogado',
+  matter_id: 'ID do processo',
+  number: 'Número',
+  title: 'Contrato',
+  clientId: 'ID do cliente',
+  serviceCode: 'Código do serviço',
+  serviceName: 'Serviço',
+  service_code: 'Código do serviço',
+  fixedAmount: 'Valor fixo',
+  startsAt: 'Início',
+  endsAt: 'Fim',
+};
+const statusLabels: Readonly<Record<string, string>> = {
+  CONFIRMED: 'Confirmado',
+  PENDING: 'Pendente',
+  REVERSED: 'Estornado',
+  FAILED: 'Falhou',
+};
 const rangedReports = new Set([
   'receivables-due',
   'received',
@@ -60,6 +128,13 @@ function cell(value: unknown, key: string, currency?: string) {
   )
     return formatMoney(value, currency ?? 'BRL');
   if (value === null || value === undefined) return '—';
+  if (key === 'status' && typeof value === 'string') return statusLabels[value] ?? value;
+  if (
+    typeof value === 'string' &&
+    /^(period|.*_date|startsAt|endsAt)$/.test(key) &&
+    /^\d{4}-\d{2}-\d{2}/.test(value)
+  )
+    return value.slice(0, 10).split('-').reverse().join('/');
   return String(value);
 }
 
@@ -71,14 +146,20 @@ export function ReportsCenter({
   isAdministrator: boolean;
 }) {
   const [report, setReport] = useState('receivables-due');
+  const [page, setPage] = useState(1);
   const [from, setFrom] = useState(initialFrom);
   const [to, setTo] = useState(initialTo);
   const [groupBy, setGroupBy] = useState('month');
   const [exportError, setExportError] = useState<string>();
   const [exporting, setExporting] = useState(false);
   const query = rangedReports.has(report) ? `?from=${from}&to=${to}&groupBy=${groupBy}` : '';
-  const { data, error, reload } = useApiData<ReportResult>(`/reports/${report}${query}`);
-  const headers = data?.rows[0] ? Object.keys(data.rows[0]) : [];
+  const pageQuery = new URLSearchParams(query);
+  pageQuery.set('page', String(page));
+  pageQuery.set('pageSize', String(reportPageSize));
+  const { data, error, reload, loading } = useApiData<ReportResult>(
+    `/reports/${report}/page?${pageQuery}`,
+  );
+  const headers = data?.rows?.[0] ? Object.keys(data.rows[0]) : [];
   const exportCsv = async () => {
     setExportError(undefined);
     setExporting(true);
@@ -110,7 +191,13 @@ export function ReportsCenter({
       <div className="surface report-filters" data-reveal>
         <label>
           Relatório
-          <select value={report} onChange={(event) => setReport(event.target.value)}>
+          <select
+            value={report}
+            onChange={(event) => {
+              setReport(event.target.value);
+              setPage(1);
+            }}
+          >
             <option value="receivables-due">Contas a receber por mês</option>
             <option value="received">Recebimentos</option>
             <option value="accrual">Competência</option>
@@ -131,15 +218,35 @@ export function ReportsCenter({
           <>
             <label>
               Data inicial
-              <input type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
+              <input
+                type="date"
+                value={from}
+                onChange={(event) => {
+                  setFrom(event.target.value);
+                  setPage(1);
+                }}
+              />
             </label>
             <label>
               Data final
-              <input type="date" value={to} onChange={(event) => setTo(event.target.value)} />
+              <input
+                type="date"
+                value={to}
+                onChange={(event) => {
+                  setTo(event.target.value);
+                  setPage(1);
+                }}
+              />
             </label>
             <label>
               Agrupar por
-              <select value={groupBy} onChange={(event) => setGroupBy(event.target.value)}>
+              <select
+                value={groupBy}
+                onChange={(event) => {
+                  setGroupBy(event.target.value);
+                  setPage(1);
+                }}
+              >
                 <option value="day">Dia</option>
                 <option value="week">Semana</option>
                 <option value="month">Mês</option>
@@ -167,12 +274,18 @@ export function ReportsCenter({
           <i />
         </div>
       ) : data && data.rows.length > 0 ? (
-        <div className="surface table-wrap" data-reveal>
+        <div
+          className="surface table-wrap"
+          data-reveal
+          role="region"
+          aria-label="Registros do relatório"
+          tabIndex={0}
+        >
           <table>
             <thead>
               <tr>
                 {headers.map((header) => (
-                  <th key={header}>{header.replaceAll('_', ' ')}</th>
+                  <th key={header}>{columnLabels[header] ?? header.replaceAll('_', ' ')}</th>
                 ))}
               </tr>
             </thead>
@@ -193,6 +306,14 @@ export function ReportsCenter({
             </tbody>
           </table>
         </div>
+      ) : data && data.total > 0 ? (
+        <div className="surface empty">
+          <strong>Esta página não tem registros</strong>
+          <span>O relatório mudou. Volte à primeira página para consultar novamente.</span>
+          <button type="button" className="secondary" onClick={() => setPage(1)}>
+            Voltar à primeira página
+          </button>
+        </div>
       ) : data ? (
         <>
           <div className="empty">
@@ -207,6 +328,29 @@ export function ReportsCenter({
           />
         </>
       ) : null}
+      {data && data.pages > 1 && (
+        <div className="list-more" aria-label="Paginação do relatório">
+          <span aria-live="polite">
+            Página {data.page} de {data.pages} · {data.total} registros
+          </span>
+          <button
+            type="button"
+            className="secondary"
+            disabled={loading || page <= 1}
+            onClick={() => setPage((value) => value - 1)}
+          >
+            Anterior
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={loading || page >= data.pages}
+            onClick={() => setPage((value) => value + 1)}
+          >
+            Próxima
+          </button>
+        </div>
+      )}
     </section>
   );
 }

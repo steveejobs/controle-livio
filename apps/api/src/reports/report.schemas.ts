@@ -25,5 +25,14 @@ export const reportNameSchema = z.enum([
   'reconciliation',
 ]);
 
+export const reportPageQuerySchema = z.object({
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+  groupBy: z.enum(['day', 'week', 'month']).default('day'),
+  page: z.coerce.number().int().min(1).max(1_000_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+export type ReportPageQuery = z.infer<typeof reportPageQuerySchema>;
 export type ReportRange = z.infer<typeof reportRangeSchema>;
 export type ReportName = z.infer<typeof reportNameSchema>;

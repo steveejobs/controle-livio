@@ -1,6 +1,7 @@
 'use client';
 
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
+import { canAccessFinance } from '@livio/shared/dist/finance-access';
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -76,6 +77,7 @@ type Session = {
     isAdministrator?: boolean;
   };
   organization: { id: string; name?: string; slug?: string };
+  membershipId?: string;
 };
 type NavItem = readonly [id: string, name: string];
 type NavGroup = { label: string; items: readonly NavItem[] };
@@ -106,26 +108,26 @@ const navGroups: readonly NavGroup[] = [
       ['portal', 'Minha área'],
       ['dashboard', 'Visão geral'],
       ['clients', 'Clientes'],
-      ['matters', 'Processos'],
+    ],
+  },
+  {
+    label: 'Contas e cobranças',
+    items: [
+      ['finance', 'Recebíveis'],
+      ['collection', 'Cobrança'],
+      ['contracts', 'Contratos'],
+      ['reports', 'Relatórios'],
     ],
   },
   {
     label: 'Operação',
     items: [
+      ['matters', 'Processos'],
       ['legal', 'CRM jurídico e comercial'],
-      ['collection', 'Cobrança'],
       ['documents', 'Documentos'],
       ['tasks', 'Tarefas'],
       ['calendar', 'Agenda'],
       ['notifications', 'Notificações'],
-    ],
-  },
-  {
-    label: 'Financeiro',
-    items: [
-      ['contracts', 'Contratos'],
-      ['finance', 'Recebíveis'],
-      ['reports', 'Relatórios'],
     ],
   },
   {
@@ -141,11 +143,23 @@ const navGroups: readonly NavGroup[] = [
 const nav: readonly NavItem[] = navGroups.flatMap((group) => [...group.items]);
 
 function canAccessModule(session: Session, id: string) {
+  if (id === 'finance') return canAccessFinance(session.user.permissions ?? []);
   return (
     session.user.permissions?.includes(navPermissions[id] ?? '') === true &&
     (id !== 'audit' || session.user.isAdministrator === true) &&
     (id !== 'portal' || Boolean(session.user.clientId))
   );
+}
+
+// Menu ordering is visual. A restricted process-only profile should start at
+// the general process list, not at the empty collection-specific view.
+function resolveNavigation(session: Session, active: string) {
+  const selected = nav.find(([id]) => id === active && canAccessModule(session, id));
+  if (selected) return selected;
+  const first = nav.find(([id]) => canAccessModule(session, id));
+  return first?.[0] === 'collection'
+    ? (nav.find(([id]) => id === 'matters' && canAccessModule(session, id)) ?? first)
+    : first;
 }
 
 function hasSeenTour(userId: string) {
@@ -182,7 +196,7 @@ export function LegalCrm() {
       const organizationChanged = consumeOrganizationChange(resolved.organization.id);
       setNeedsOrganization(false);
       setSession(resolved);
-      if (signedIn || organizationChanged) {
+      if (signedIn || organizationChanged || resolved.membershipId) {
         void api('/auth/access', { method: 'POST' }).catch(() => undefined);
       }
       return undefined;
@@ -217,10 +231,7 @@ export function LegalCrm() {
     void loadSession();
   }, [loadSession]);
   const activeNavigation =
-    session && !needsOrganization
-      ? (nav.find(([id]) => id === active && canAccessModule(session, id)) ??
-        nav.find(([id]) => canAccessModule(session, id)))
-      : undefined;
+    session && !needsOrganization ? resolveNavigation(session, active) : undefined;
   useEffect(() => {
     document.title = activeNavigation ? activeNavigation[1] + ' | ' + PRODUCT_TITLE : PRODUCT_TITLE;
   }, [activeNavigation]);
@@ -241,9 +252,7 @@ export function LegalCrm() {
       lastViewedClient.current = undefined;
       return;
     }
-    const moduleId = canAccessModule(session, active)
-      ? active
-      : nav.find(([id]) => canAccessModule(session, id))?.[0];
+    const moduleId = resolveNavigation(session, active)?.[0];
     if (!moduleId) return;
     const viewKey = `${session.user.id}:${moduleId}`;
     if (lastLoggedModule.current === viewKey) return;
@@ -537,7 +546,14 @@ function Login({ onAuthenticated }: { onAuthenticated: () => Promise<ApiError | 
         setSent(true);
       }
     } catch (e) {
-      if (e instanceof ApiError) setError(e);
+      setError(
+        e instanceof ApiError
+          ? e
+          : new ApiError(
+              503,
+              'Não foi possível conectar ao serviço de autenticação. Tente novamente.',
+            ),
+      );
     } finally {
       setBusy(false);
     }

@@ -1,4 +1,5 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomInt, randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import {
   BadRequestException,
   ConflictException,
@@ -7,7 +8,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { Prisma, postgresErrorCode } from '@livio/db';
+import { Prisma, isTransactionConflict } from '@livio/db';
 import type { AuthenticatedActor } from '@livio/shared';
 import { AuditService } from '../common/audit.service';
 import { sha256 } from '../common/security';
@@ -60,6 +61,10 @@ export class FinanceService {
   }
 
   async createContract(actor: AuthenticatedActor, input: CreateContractInput) {
+    if (input.hearings?.length && !actor.permissions.includes('calendar:create'))
+      throw new ForbiddenException('Sem permissão para agendar audiências');
+    if (input.receivableId && !actor.permissions.includes('receivables:view'))
+      throw new ForbiddenException('Sem permissão para consultar a cobrança vinculada');
     await this.assertFinancialReferences(actor.organizationId, input.clientId, input.matterId);
     const serviceNames = [
       ...new Set(input.serviceNames.map((name) => name.trim()).filter(Boolean)),
@@ -196,6 +201,8 @@ export class FinanceService {
   }
 
   async createReceivable(actor: AuthenticatedActor, input: CreateReceivableInput) {
+    if (input.contractId && !actor.permissions.includes('contracts:view'))
+      throw new ForbiddenException('Sem permissão para consultar o contrato vinculado');
     await this.assertFinancialReferences(
       actor.organizationId,
       input.clientId,
@@ -2160,14 +2167,12 @@ export class FinanceService {
     try {
       return await operation();
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        (error.code === 'P2034' ||
-          (error.code === 'P2010' &&
-            ['40001', '40P01'].includes(postgresErrorCode(error) ?? ''))) &&
-        attempt < 4
-      )
+      if (isTransactionConflict(error) && attempt < 4) {
+        // The database rejected the entire transaction. Reuse the same idempotency key.
+        // Jitter avoids repeated collisions between concurrent writers.
+        await delay(20 * 2 ** (attempt - 1) + randomInt(0, 20));
         return this.withSerializableRetry(operation, attempt + 1);
+      }
       throw error;
     }
   }

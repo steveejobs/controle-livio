@@ -112,9 +112,13 @@ export function ClientPortal({
               </button>
             </form>
           )}
+          {messages.loading && <p role="status">Carregando mensagens…</p>}
           {messages.error && (
             <div role="alert" className="notice notice-error">
-              {messages.error.message}
+              {messages.error.message}{' '}
+              <button type="button" className="secondary" onClick={messages.reload}>
+                Tentar novamente
+              </button>
             </div>
           )}
           <div className="record-list">
@@ -125,7 +129,7 @@ export function ClientPortal({
               </article>
             ))}
           </div>
-          {messages.data && !messages.data.length && (
+          {messages.data && !messages.loading && !messages.error && !messages.data.length && (
             <div className="empty">
               <strong>Nenhuma mensagem</strong>
               <span>As observações do escritório aparecerão aqui.</span>
@@ -205,6 +209,15 @@ export function ClientPortal({
               )}
             </div>
           )}
+          {permissions.includes('documents:view') && documents.loading && !documents.data && (
+            <p role="status">Carregando documentos…</p>
+          )}
+          {!permissions.includes('documents:view') && (
+            <div className="empty">
+              <strong>Documentos indisponíveis neste perfil</strong>
+              <span>Entre em contato com o escritório caso precise acessar um arquivo.</span>
+            </div>
+          )}
           {documents.error && !documents.data && (
             <div role="alert" className="notice notice-error">
               {documents.error.message}{' '}
@@ -229,12 +242,15 @@ export function ClientPortal({
               </button>
             ))}
           </div>
-          {documents.data && !documents.data.items.length && (
-            <div className="empty">
-              <strong>Nenhum documento</strong>
-              <span>Os arquivos liberados pelo escritório aparecerão aqui.</span>
-            </div>
-          )}
+          {documents.data &&
+            !documents.loading &&
+            !documents.error &&
+            !documents.data.items.length && (
+              <div className="empty">
+                <strong>Nenhum documento</strong>
+                <span>Os arquivos liberados pelo escritório aparecerão aqui.</span>
+              </div>
+            )}
           {documents.data && (
             <LoadMore
               shown={documents.data.items.length}

@@ -10,6 +10,7 @@ export async function runOperationalMatrix({
   expectStatus,
   organization,
   actor,
+  createAuthClient,
 }) {
   const org = await organization();
   const otherOrg = await organization();
@@ -194,6 +195,136 @@ export async function runOperationalMatrix({
     const stored = await db.organization.findUniqueOrThrow({ where: { id: org } });
     assert.deepEqual(stored.settings.accessAlerts.times, settings.times);
     expectStatus(await request(lawyer, '/admin/access-alerts'), 403);
+  });
+
+  await check('OPS-ADMIN-INDIVIDUAL-EMPLOYEE-PERMISSIONS', async () => {
+    const colleague = await actor(org, 'secretary');
+    const colleagueBefore = expectStatus(
+      await request(colleague, '/auth/me'),
+      200,
+    ).user.permissions.sort();
+    const selected = [
+      'calendar:view',
+      'calendar:create',
+      'calendar:update',
+      'clients:view',
+      'notifications:view',
+    ];
+    const email = 'individual-' + randomUUID() + '@example.invalid';
+    const invited = expectStatus(
+      await post(owner, '/admin/users', {
+        email,
+        fullName: 'Synthetic individual secretary',
+        roleIds: [],
+        individualPermissions: selected,
+        delivery: 'LINK',
+      }),
+      201,
+    );
+    const url = new URL(invited.invitationUrl);
+    const tokenHash = url.searchParams.get('token_hash');
+    assert.equal(url.searchParams.get('type'), 'invite');
+    assert.ok(tokenHash);
+    const auth = createAuthClient();
+    const verified = await auth.auth.verifyOtp({ type: 'invite', token_hash: tokenHash });
+    assert.ifError(verified.error);
+    assert.ok(verified.data.session?.access_token);
+    const password = 'Synthetic-' + randomUUID() + '!';
+    assert.ifError((await auth.auth.updateUser({ password })).error);
+    const login = await auth.auth.signInWithPassword({ email, password });
+    assert.ifError(login.error);
+    assert.ok(login.data.session?.access_token);
+    const employee = { org, userId: invited.id, token: login.data.session.access_token };
+    const me = () => request(employee, '/auth/me');
+    assert.deepEqual(expectStatus(await me(), 200).user.permissions.sort(), [...selected].sort());
+    assert.equal(expectStatus(await me(), 200).user.isAdministrator, false);
+    const membership = await db.organizationMember.findUniqueOrThrow({
+      where: { userId: invited.id },
+      include: { roles: { include: { role: true } } },
+    });
+    assert.equal(membership.roles.length, 1);
+    const privateRole = membership.roles[0].role;
+    assert.equal(privateRole.key, 'individual-' + invited.id);
+    assert.ok(
+      !expectStatus(await request(owner, '/admin/roles'), 200).some((r) => r.id === privateRole.id),
+    );
+    expectStatus(await request(employee, '/finance/receivables'), 403);
+    expectStatus(await request(employee, '/reports/reconciliation'), 403);
+    expectStatus(await request(employee, '/admin/users'), 403);
+    const event = expectStatus(await post(employee, '/calendar-events', eventBody), 201);
+    assert(
+      expectStatus(await request(employee, '/calendar-events'), 200).some(
+        (row) => row.id === event.id,
+      ),
+    );
+    const narrowed = ['calendar:view', 'clients:view', 'notifications:view'];
+    expectStatus(
+      await patch(owner, '/admin/users/' + invited.id + '/roles', {
+        roleIds: [],
+        individualPermissions: narrowed,
+      }),
+      200,
+    );
+    assert.deepEqual(expectStatus(await me(), 200).user.permissions.sort(), [...narrowed].sort());
+    expectStatus(await post(employee, '/calendar-events', eventBody), 403);
+    expectStatus(
+      await patch(employee, '/calendar-events/' + event.id, { status: 'CANCELLED' }),
+      403,
+    );
+    assert(
+      expectStatus(await request(employee, '/calendar-events'), 200).some(
+        (row) => row.id === event.id,
+      ),
+    );
+    // Real Data API, with the current employee session, must reflect the revoked grants.
+    const ownCalendar = await auth.from('calendar_events').select('id').eq('id', event.id);
+    assert.ifError(ownCalendar.error);
+    assert.deepEqual(ownCalendar.data, [{ id: event.id }]);
+    const receipt = expectStatus(
+      await post(owner, '/finance/receivables', {
+        clientId: client.id,
+        reference: 'INDIVIDUAL-' + randomUUID(),
+        description: 'Synthetic protected receivable',
+        originalAmount: '100.00',
+        currency: 'BRL',
+        issueDate: '2035-01-01',
+        installments: [{ sequence: 1, amount: '100.00', dueDate: '2035-02-01' }],
+      }),
+      201,
+    );
+    const hidden = await auth.from('receivables').select('id').eq('id', receipt.id);
+    assert.ifError(hidden.error);
+    assert.deepEqual(hidden.data, []);
+    expectStatus(
+      await patch(foreign, '/admin/users/' + invited.id + '/roles', {
+        roleIds: [],
+        individualPermissions: narrowed,
+      }),
+      404,
+    );
+    expectStatus(
+      await patch(owner, '/admin/users/' + colleague.userId + '/roles', {
+        roleIds: [privateRole.id],
+      }),
+      400,
+    );
+    expectStatus(
+      await patch(owner, '/admin/users/' + invited.id + '/roles', {
+        roleIds: [],
+        individualPermissions: ['users:manage'],
+      }),
+      400,
+    );
+    assert.deepEqual(expectStatus(await me(), 200).user.permissions.sort(), [...narrowed].sort());
+    assert.deepEqual(
+      expectStatus(await request(colleague, '/auth/me'), 200).user.permissions.sort(),
+      colleagueBefore,
+    );
+    assert.equal(
+      (await db.calendarEvent.findUniqueOrThrow({ where: { id: event.id } })).status,
+      'SCHEDULED',
+    );
+    await auth.auth.signOut({ scope: 'local' });
   });
 
   await check('OPS-ADMIN-USER-STATUS-AND-TENANT', async () => {

@@ -45,6 +45,42 @@ describe('FinanceService transacional', () => {
       );
     },
   );
+  it('refuses linked hearings and financial references without their corresponding permissions before writing', async () => {
+    const db = { $transaction: vi.fn(), client: { findFirst: vi.fn() } };
+    const service = new FinanceService(db as never, { record: vi.fn() } as never);
+    const contract = {
+      clientId: 'client-a',
+      number: 'DENIED',
+      title: 'Synthetic',
+      feeModel: 'FIXED',
+      currency: 'BRL',
+      serviceNames: [],
+    };
+    await expect(
+      service.createContract(actor, {
+        ...contract,
+        hearings: [{ startsAt: new Date('2035-01-01') }],
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      service.createContract(actor, { ...contract, receivableId: 'protected' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      service.createReceivable(actor, {
+        clientId: 'client-a',
+        contractId: 'protected',
+        reference: 'DENIED',
+        description: 'Synthetic',
+        currency: 'BRL',
+        originalAmount: '10',
+        issueDate: new Date('2030-01-01'),
+        installments: [{ sequence: 1, amount: '10', dueDate: new Date('2030-02-01') }],
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(db.$transaction).not.toHaveBeenCalled();
+    expect(db.client.findFirst).not.toHaveBeenCalled();
+  });
+
   it('salva os serviços selecionados e mantém o primeiro como principal para relatórios', async () => {
     const created = { id: 'contract-a' };
     const create = vi.fn().mockResolvedValue(created);
@@ -90,20 +126,23 @@ describe('FinanceService transacional', () => {
     const audit = { record: vi.fn().mockResolvedValue(undefined) };
     const service = new FinanceService(prisma as never, audit as never);
 
-    await service.createContract(actor, {
-      clientId: 'client-a',
-      number: 'CTR-HEARING',
-      title: 'Defesa criminal',
-      feeModel: 'FIXED',
-      currency: 'BRL',
-      serviceNames: ['Acompanhamento em delegacia'],
-      hearings: [
-        {
-          startsAt,
-          reminderMinutes: [45, 10],
-        },
-      ],
-    });
+    await service.createContract(
+      { ...actor, permissions: ['calendar:create'] },
+      {
+        clientId: 'client-a',
+        number: 'CTR-HEARING',
+        title: 'Defesa criminal',
+        feeModel: 'FIXED',
+        currency: 'BRL',
+        serviceNames: ['Acompanhamento em delegacia'],
+        hearings: [
+          {
+            startsAt,
+            reminderMinutes: [45, 10],
+          },
+        ],
+      },
+    );
 
     expect(createEvent).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -166,16 +205,19 @@ describe('FinanceService transacional', () => {
     const service = new FinanceService(prisma as never, audit as never);
 
     await expect(
-      service.createContract(actor, {
-        clientId: 'client-a',
-        number: 'CTR-2',
-        title: 'Defesa criminal',
-        feeModel: 'FIXED',
-        fixedAmount: '1200.00',
-        currency: 'BRL',
-        serviceNames: ['Acompanhamento em delegacia'],
-        receivableId: 'receivable-b',
-      }),
+      service.createContract(
+        { ...actor, permissions: ['receivables:view'] },
+        {
+          clientId: 'client-a',
+          number: 'CTR-2',
+          title: 'Defesa criminal',
+          feeModel: 'FIXED',
+          fixedAmount: '1200.00',
+          currency: 'BRL',
+          serviceNames: ['Acompanhamento em delegacia'],
+          receivableId: 'receivable-b',
+        },
+      ),
     ).resolves.toBe(created);
 
     expect(transaction.$queryRaw).toHaveBeenCalledOnce();
@@ -587,6 +629,8 @@ describe('FinanceService transacional', () => {
     ['P2010', '40P01'],
     ['P2010', '40001', true],
     ['P2010', '40P01', true],
+    ['RAW_ADAPTER', '40001'],
+    ['RAW_ADAPTER', '40P01'],
   ])(
     'repete conflito serializável %s/%s e evita duplicação concorrente',
     async (code, sqlState, adapter) => {
@@ -605,17 +649,23 @@ describe('FinanceService transacional', () => {
         idempotencyHash: sha256(JSON.stringify(input)),
         allocations: [],
       };
-      const conflict = new Prisma.PrismaClientKnownRequestError('serialization conflict', {
-        code,
-        clientVersion: '6.19.3',
-        ...(sqlState
-          ? {
-              meta: adapter
-                ? { code: 'N/A', driverAdapterError: { cause: { originalCode: sqlState } } }
-                : { code: sqlState },
-            }
-          : {}),
-      });
+      const conflict =
+        code === 'RAW_ADAPTER'
+          ? Object.assign(new Error('TransactionWriteConflict'), {
+              name: 'DriverAdapterError',
+              cause: { kind: 'TransactionWriteConflict', originalCode: sqlState },
+            })
+          : new Prisma.PrismaClientKnownRequestError('serialization conflict', {
+              code,
+              clientVersion: '6.19.3',
+              ...(sqlState
+                ? {
+                    meta: adapter
+                      ? { code: 'N/A', driverAdapterError: { cause: { originalCode: sqlState } } }
+                      : { code: sqlState },
+                  }
+                : {}),
+            });
       const transaction = { payment: { findUnique: vi.fn().mockResolvedValue(existing) } };
       const prisma = {
         $transaction: vi
@@ -630,6 +680,30 @@ describe('FinanceService transacional', () => {
         idempotent: true,
       });
       expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it.each(['40001', '08006'])(
+    'limits retries to confirmed transaction rollback (%s)',
+    async (originalCode) => {
+      const error = Object.assign(new Error('adapter failure'), {
+        name: 'DriverAdapterError',
+        cause: { kind: 'TransactionWriteConflict', originalCode },
+      });
+      const prisma = { $transaction: vi.fn().mockRejectedValue(error) };
+      const service = new FinanceService(prisma as never, { record: vi.fn() } as never);
+      await expect(
+        service.createPayment(actor, 'bounded-retry', {
+          clientId: 'client-a',
+          reference: 'PIX-BOUND',
+          amount: '10.00',
+          currency: 'BRL',
+          paidAt: new Date('2026-08-01'),
+          method: 'PIX',
+          allocations: [],
+        }),
+      ).rejects.toBe(error);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(originalCode === '40001' ? 4 : 1);
     },
   );
 

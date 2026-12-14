@@ -43,8 +43,8 @@ export async function GET(request: NextRequest) {
       : tokenHash && type
         ? await supabase.auth.verifyOtp({ type, token_hash: tokenHash })
         : { data: { session: null }, error: new Error('Missing authentication code') };
-    if (!error) {
-      if (type !== 'recovery' && data.session?.access_token) {
+    if (!error && data.session?.access_token) {
+      if (type !== 'recovery') {
         await recordConfirmedAccess(data.session.access_token, request);
       }
       return NextResponse.redirect(new URL(next, request.url));

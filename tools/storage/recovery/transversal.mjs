@@ -482,6 +482,14 @@ export async function transversal(r, row, fixture, independentRecovery) {
         where: { id: input.memberId },
         data: { status: 'ACTIVE' },
       });
+      // Reactivation must not revive a session revoked by the membership cutoff.
+      const reactivatedBefore = await snapshot(r, org);
+      row.http.push(await api(input, '/storage-recovery'));
+      assert.equal(row.http.at(-1).http, 401);
+      assert.deepEqual(await snapshot(r, org), reactivatedBefore);
+      const admittedInput = { ...input, authToken: await input.freshAuthToken() };
+      row.http.push(await api(admittedInput, '/storage-recovery'));
+      assert.equal(row.http.at(-1).http, 200);
       const membership = await r.db.organizationMember.findUniqueOrThrow({
         where: { id: input.memberId },
         include: { roles: { include: { role: true } } },
@@ -498,10 +506,10 @@ export async function transversal(r, row, fixture, independentRecovery) {
       // specific recovery permissions, never every membership role.
       await r.db.rolePermission.deleteMany({ where: permissionWhere });
       const unpermittedBefore = await snapshot(r, org);
-      row.http.push(await api(input, '/storage-recovery'));
+      row.http.push(await api(admittedInput, '/storage-recovery'));
       assert.equal(row.http.at(-1).http, 403);
       row.http.push(
-        await api(input, decisionPath, {
+        await api(admittedInput, decisionPath, {
           method: 'POST',
           body: JSON.stringify({ action: 'RETRY', reason: 'SYNTHETIC forbidden decision' }),
         }),

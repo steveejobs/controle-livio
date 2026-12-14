@@ -1,5 +1,3 @@
-
-
 ## 3 de dezembro de 2026 · Armazenamento e preservação da release
 
 A inscrição existente podia ter o usuário e a organização substituídos no upsert por endpoint. A correção cria sob restrição de unicidade e renova somente dentro do escopo simultâneo de endpoint, organização e usuário. O conflito retorna HTTP 409. Seis regressões Vitest passaram.
@@ -7,7 +5,6 @@ A inscrição existente podia ter o usuário e a organização substituídos no 
 Aceite local de NTF-005 e NTF-007. Em Chromium e API NestJS isolada com a implementação proposta, a instituição sintética autenticada obteve configuração pública, inscrição persistida e deduplicada, envio real, notificação visível, cancelamento e nova inscrição. A tentativa do outro escritório recebeu 409 e a inscrição original permaneceu com o titular. O cancelamento pelo outro escritório ficou sem efeito. As próprias inscrições da prova foram canceladas. O teste usou VAPID exclusivo em memória e sobreposição apenas do método alterado ao iniciar a API de ensaio. A versão ativa não foi substituída.
 
 Nova candidata `253ec6290384cf267bf6a9b4cf692d25fbcc2981`, 145 caminhos. Tar SHA-256 `8155aaadb7000b4ef34f278e6b67bae34df132c13404588dfa0a2162780565b9`. Patch SHA-256 `783a9034a2eb59648f79e2fc0d6b00d30a655aef03a8f60417491a61c91f6b3d`. Replay exato, 570 blobs conferidos com normalização Git de fim de linha e Gitleaks integral PASS. Preservadas a árvore ativa e a candidata anterior de 143 caminhos com a política do portal.
-
 
 ## 3 de dezembro de 2026 · Encerramento das capacidades restantes
 
@@ -39,13 +36,11 @@ As primeiras ocorrências dos 500 de OCR, recebíveis e documentos, do Prisma P2
 
 A inspeção independente de 20 passos permanece parcial. O navegador limpo confirmou login, clientePF, processo, pipeline, tarefa, relatorio, administracao, notificacoesCentro, logout, cadastro PJ e reabertura PF/PJ, além da conferência do compromisso gravado. Foram inspecionadas as duas páginas do contrato PF mais recente e as amostras anteriores dos três modelos em PF e PJ. No contrato recente a sétima cláusula ficou junto ao texto na página 2. A nova automação do Word ficou sem exportar o primeiro PDF. Suas evidências históricas foram preservadas e a revisão jurídica profissional permanece pendente. SOFTWARE_ACCEPTANCE_GO_NO_GO, STAGING_READINESS_GO_NO_GO e PRODUCTION_GO_NO_GO permanecem NO-GO.
 
-
 ## 2 de dezembro de 2026 · Inspeção funcional e candidata de 141 caminhos
 
 O painel passou a separar BRL e USD com quatro casas decimais na API. Pagamentos receberam filtro por data e estado, com validação do intervalo. Reemitir não altera cópias assinadas. A quebra do PDF mantém o título da cláusula e o primeiro texto juntos. A busca móvel tem 199 px úteis medidos para um placeholder que exigia aproximadamente 192 px.
 
 A inspeção independente verificou 18 artefatos históricos e 22 páginas PDF. Na nova emissão do contrato PF, DOCX passou no CRC, a cláusula sétima ficou junto do texto na p. 2 e cinco cópias assinadas foram preservadas. O original recebeu duas novas versões e outro escritório obteve 404. A renderização DOCX no Word e a sequência independente completa de 20 passos ficaram pendentes. No reteste de upload simultâneo, um pedido recebeu 201 e o outro, 503 upstream_http do scanner. A recarga, os hashes, a numeração e o isolamento passaram.
-
 
 ## 2 de dezembro de 2026 · Busca global e troca da candidata local
 
@@ -55,7 +50,6 @@ Tree 5c4b95a21d86cb7ef6a156a8cd101c00045b11d9 de 134 caminhos, rollback 1ef4b240
 
 Formato, lint, TypeScript, Prisma, Gitleaks e os builds foram conferidos. Os 105 Vitest web foram reexecutados, e os 495 testes de API e bibliotecas foram reaproveitados da árvore intermediária porque o delta final foi apenas web. A regressão Playwright passou. A suite integrada com ambientes descartáveis continua pendente.
 
-
 ## 2 de dezembro de 2026 · Correção e regressão de pipelines
 
 A desativação persistia, mas o editor perdia a etapa na recarga porque consultava a mesma lista filtrada do quadro. A administração passou a solicitar as etapas inativas sob permissão de gerenciamento. O quadro continua usando apenas etapas ativas. A inclusão de etapa usa a maior posição existente para evitar conflito com uma posição inativa.
@@ -63,7 +57,6 @@ A desativação persistia, mas o editor perdia a etapa na recarga porque consult
 A jornada isolada criou pipeline e etapas, confirmou a ordenação, desativou e reativou uma etapa após recarga e inseriu outra na posição 2. Validou 404 para escrita fora do escritório, 401 anônimo e ausência do pipeline na consulta administrativa estrangeira.
 
 Build NestJS e Turbopack, formato, lint, TypeScript, 600 Vitest, validação Prisma e Gitleaks passaram na tree corrigida. O primeiro lote web teve timeout de um teste com a máquina sob pressão de memória. Os 105 testes web passaram no reteste serial, com as mesmas asserções e timeout. A whitelist e os hashes do tar e do patch estão no manifesto.
-
 
 ## 2 de dezembro de 2026 · Emissão e abertura do acompanhamento de processos
 
@@ -78,6 +71,7 @@ Durante a primeira rodada do roteiro de navegador, que parou na navegação, os 
 A leitura do vínculo, organização, cliente e papéis passou a usar uma consulta SQL parametrizada, preservando o corte de sessão que é consultado a cada requisição. O teste real rejeitou o outro escritório e o token da sessão revogada com 401. Continuam aplicados os critérios de organização dos papéis, vínculo de portal e cliente excluído. Os cinco arquivos da mudança passaram em 53 testes dirigidos e compilação isolada.
 
 O dashboard usa uma instrução SQL para os quatro contadores e a série de recebíveis. Os critérios de organização, vencimento, situação e períodos 3m, 6m, 12m e all foram preservados. A comparação conferiu 27 respostas, incluindo lista de clientes, sessão e todos os períodos do dashboard. [Medições](RELATORIO_DESEMPENHO.md)
+
 ## Fronteiras para homologação privada
 
 ## 2 de dezembro de 2026 · Scanner e visibilidade da recuperação

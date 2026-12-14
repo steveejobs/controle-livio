@@ -32,7 +32,6 @@ Bancada da candidata de 145 caminhos. Login real, cliente e comprovante previame
 
 DEF-007 58/58, REC-X18, DEF-018, financeiro 312/216, Storage 64 negativas, oito copy-existing, Playwright integrado, restore e jornada hospedada ainda aguardam o executor e o destino de homologação autorizados. A suíte local não substitui essa execução.
 
-
 ## 3 de dezembro de 2026 · Armazenamento e preservação da release
 
 O aceite local passou de 105 para **107/110**.
@@ -47,7 +46,6 @@ Validações na fonte da nova candidata. Formatação dirigida PASS. ESLint diri
 
 A jornada independente hospedada e a conferência Word da nova candidata continuam sem execução.
 
-
 ## 3 de dezembro de 2026 · Seguimento da release 1.0
 
 Total mantido em **105/110**, com três parciais e duas sem prova completa. O runtime local segue sem VAPID configurado. Foi gerado um par exclusivo em memória e a tentativa de perfil persistente foi interrompida com disco abaixo de 1 GiB, sem confirmação de inscrição ou entrega. NTF-004 e NTF-005 permanecem parciais. NTF-007 e AUTH-003 aguardam respectivamente entrega Web Push real e caixa real de teste aprovada. POR-001 permanece parcial.
@@ -59,7 +57,6 @@ A candidata ativa mantém o preflight anterior com 604 Vitest, formato, lint, Ty
 A inspeção independente de 20 passos segue parcial. As provas anteriores em 360, 768 e 1440 px foram preservadas. A nova inspeção completa em navegador e a nova renderização Word seguem pendentes.
 
 SOFTWARE_ACCEPTANCE_GO_NO_GO, STAGING_READINESS_GO_NO_GO e PRODUCTION_GO_NO_GO seguem NO-GO. REPOSITORY_CLEANUP_ACCEPTANCE segue NOT_EXECUTED. A fase de limpeza começa após preservar a release homologada e obter aprovação da lista exata de remoção.
-
 
 ## 3 de dezembro de 2026 · Encerramento das capacidades restantes
 
@@ -91,11 +88,9 @@ As primeiras ocorrências dos 500 de OCR, recebíveis e documentos, do Prisma P2
 
 A inspeção independente de 20 passos permanece parcial. O navegador limpo confirmou login, clientePF, processo, pipeline, tarefa, relatorio, administracao, notificacoesCentro, logout, cadastro PJ e reabertura PF/PJ, além da conferência do compromisso gravado. Foram inspecionadas as duas páginas do contrato PF mais recente e as amostras anteriores dos três modelos em PF e PJ. No contrato recente a sétima cláusula ficou junto ao texto na página 2. A nova automação do Word ficou sem exportar o primeiro PDF. Suas evidências históricas foram preservadas e a revisão jurídica profissional permanece pendente. SOFTWARE_ACCEPTANCE_GO_NO_GO, STAGING_READINESS_GO_NO_GO e PRODUCTION_GO_NO_GO permanecem NO-GO.
 
-
 ## 3 de dezembro de 2026 · Perfis restritos e revisão de despesas
 
 O aceite passou de 96 para **98/110** na versão ativa de 141 caminhos. A ficha parcial com perfil Secretaria passou na interface e na API, com negativas de acesso financeiro e entre escritórios. Aprovação e rejeição de despesas passaram com dois operadores, reabertura e autoria auditada.
-
 
 ## 2 de dezembro de 2026 · Revisão de pagamentos
 
@@ -109,13 +104,11 @@ Administrador aprovou uma solicitação e recusou a outra no navegador. A aprova
 
 O ensaio inicial de ativação do perfil de teste pela interface expirou. O Supabase Auth verificou posteriormente o convite por link e a definição de senha via SDK. As verificações funcionais foram executadas pela interface após login real.
 
-
 ## 2 de dezembro de 2026 · Quadros de processos e OCR dirigido
 
 O aceite chegou a **93/110**. A consulta exibiu casos sintéticos em Processos, CRM jurídico e comercial e Cobrança, com exclusão das categorias fora de cada quadro. A busca por referência retornou o caso exato e a ficha reabriu depois da recarga. Outro escritório obteve busca vazia e 404 no recurso. OCR dirigido nesta árvore. CIN completo, CNH completo, CPF completo.
 
 A leitura final confirmou 26 migrations e 73 objetos originais por metadados. As duas intenções continuam vencidas e sem tentativas. O Cron de notificações permanece ativo na API anterior, com última conclusão observada em 2026-12-03T02:24:00.153Z. O agendamento de recuperação continua ausente.
-
 
 ## 2 de dezembro de 2026 · Inspeção funcional e candidata de 141 caminhos
 
@@ -131,11 +124,9 @@ A consulta autenticada do dashboard retornou em 749 ms na amostra ativa. A gera�
 
 Formatação, lint, TypeScript, Prisma, builds, replay exato, Gitleaks e 601 Vitest passaram. O primeiro bootstrap isolado herdou configuração Vercel e falhou na validação. O start local com ambiente filtrado validou a configuração e subiu os serviços. O preflight integrado e o restore exigem executor descartável autorizado. Preview depende de plano compatível, ref Supabase isolado autorizado e autorização da whitelist final. Software, staging e Production seguem NO-GO.
 
-
 ## 2 de dezembro de 2026 · Revisão dos critérios e inspeção de qualidade
 
 O aceite local passou de 82 para **85/110** após reconciliar FIN-001, ADM-001 e ADM-002 com o inventário canônico. O primeiro é listagem e consulta de valores. ADM-001 é listagem da equipe da organização. ADM-002 comprovou o convite por link, o vínculo, a definição de senha e a autorização. A entrega SMTP atual permanece sem prova.
-
 
 ## 2 de dezembro de 2026 · Cadastro guiado e consultas na candidata ativa
 
@@ -144,7 +135,6 @@ A candidata de 134 caminhos continua ativa via `npm run dev`. O aceite passou de
 A jornada assistida comprovou o cadastro, a cobrança de R$ 132,47, o vínculo de honorários, os três lembretes internos e a reabertura após recarga. Foi possível concluir com a etapa documental pendente. A autorização de outro escritório retornou 404.
 
 A lista de equipe exibiu dados da organização correta. O filtro de busca da própria equipe permanece pendente. O filtro de datas da agenda passou, assim como a negativa do período incompleto e o isolamento. O filtro por tipo permaneceu pendente. A API de contratos filtrou por cliente e estado com isolamento. Filtros pela interface seguem pendentes. A consulta de pagamentos e o filtro por estado e cliente da API passaram. Filtros por período e estado pela interface continuam pendentes.
-
 
 Perfil reatribuído no navegador a usuário QA ativo, com PATCH 200, reabertura e vínculo preservado. Papel duplicado recebeu 400 e outro escritório recebeu 404. Auditoria confirmou a mudança e a restauração dos papéis originais.
 
@@ -160,18 +150,17 @@ Publicação aguarda plano Vercel compatível, ref Supabase isolado autorizado, 
 
 [Matriz funcional](MATRIZ_FUNCIONAL_COMPLETA.csv)
 
-
 ## 2 de dezembro de 2026 · Portal, comprovantes e fechamento das pendências
 
 O aceite passou de 58 para **80/110**, com 22 parciais, 8 sem execução de aceite e 0 bloqueadas. A tree 1ef4b24029a68c0604bbab819e69616e97f966f1 (133 caminhos) foi homologada em localhost:3000 com npm run dev, API localhost:3001/v1 e Supabase ioebcdpyrszokdyaoaqv. O rollback de 129 caminhos foi preservado.
 
-| Lote | Aceitas | Novos aceites |
-| --- | ---: | --- |
-| A | 18/22 | CLI-008, MAT-002 |
-| B | 15/17 | DOC-001, DOC-006, DOC-007 |
-| C | 20/33 | FIN-004, FIN-005, FIN-012, OCR-003, OCR-004 |
-| D | 10/15 | WORK-006 |
-| E | 17/23 | ADM-003, ADM-004, ADM-005, ADM-006, ADM-008, ADM-012, POR-002, POR-003, POR-004, POR-005, POR-006 |
+| Lote | Aceitas | Novos aceites                                                                                     |
+| ---- | ------: | ------------------------------------------------------------------------------------------------- |
+| A    |   18/22 | CLI-008, MAT-002                                                                                  |
+| B    |   15/17 | DOC-001, DOC-006, DOC-007                                                                         |
+| C    |   20/33 | FIN-004, FIN-005, FIN-012, OCR-003, OCR-004                                                       |
+| D    |   10/15 | WORK-006                                                                                          |
+| E    |   17/23 | ADM-003, ADM-004, ADM-005, ADM-006, ADM-008, ADM-012, POR-002, POR-003, POR-004, POR-005, POR-006 |
 
 A jornada de comprovante do portal passou pelo scanner e OCR real. R$ 33,34, data e identificador E2E coincidiram com a imagem sintética. CPF ausente não foi preenchido. O valor não foi baixado até confirmar pela interface da equipe. O PostgreSQL registrou uma alocação de 33,3400 e saldo de 66,6600, com auditoria. O reenvio do arquivo retornou 409 e o replay da confirmação não alterou a alocação. Outra organização recebeu 404 e o portal recebeu 403 ao tentar confirmação. O comprovante reabriu confirmado e o download teve o mesmo SHA-256.
 
@@ -199,18 +188,17 @@ Build NestJS e Turbopack, formato, lint, TypeScript, 600 Vitest, validação Pri
 
 Preview pendente por plano Vercel compatível, ref Supabase isolado e autorização desta whitelist de 133 caminhos. CI integrada e restore aguardam ambiente descartável autorizado. Production permanece NO-GO.
 
-
 ## 2 de dezembro de 2026 · Fechamento funcional por lotes
 
 A matriz registra **57/110 aceitas**, 35 parciais, 16 sem execução de aceite e 2 bloqueadas. O ponto de partida era 30 aceitas em 110.
 
-| Lote | Aceitas | Novos aceites |
-| --- | ---: | --- |
-| A | 15/22 | MAT-003, MAT-004, MAT-005, MAT-006, MAT-008, MAT-009 |
-| B | 12/17 | SIG-001, SIG-002, SIG-003, SIG-004, SIG-005 |
-| C | 15/33 | FIN-002, FIN-003, FIN-009, FIN-015, FIN-017, FIN-019, REP-001, REP-002, REP-003, REP-004, REP-005, REP-008, REP-012 |
-| D | 9/15 | NTF-001, WORK-007 |
-| E | 6/23 | ADM-009 |
+| Lote | Aceitas | Novos aceites                                                                                                       |
+| ---- | ------: | ------------------------------------------------------------------------------------------------------------------- |
+| A    |   15/22 | MAT-003, MAT-004, MAT-005, MAT-006, MAT-008, MAT-009                                                                |
+| B    |   12/17 | SIG-001, SIG-002, SIG-003, SIG-004, SIG-005                                                                         |
+| C    |   15/33 | FIN-002, FIN-003, FIN-009, FIN-015, FIN-017, FIN-019, REP-001, REP-002, REP-003, REP-004, REP-005, REP-008, REP-012 |
+| D    |    9/15 | NTF-001, WORK-007                                                                                                   |
+| E    |    6/23 | ADM-009                                                                                                             |
 
 Web em http://localhost:3000 via npm run dev, API NestJS em http://localhost:3001/v1. A instância local foi retomada na mesma tree 41d44193119f371a2e1723548dba2b4a55617985 após as portas ficarem indisponíveis. Web, liveness e readiness responderam 200. O supabase ioebcdpyrszokdyaoaqv mantém 26 migrations e 73 objetos originais conferidos por metadados. O tar da versão anterior de 127 caminhos está preservado.
 
@@ -221,7 +209,6 @@ Formato, lint, TypeScript, 598 Vitest, Prisma, build NestJS, Turbopack em instal
 Custo adicional contratado de US$ 0. Preview pendente por plano Vercel compatível, ref Supabase isolado autorizado e autorização da whitelist de 129 caminhos. Os ensaios DEF-007 (58), REC-X18, DEF-018, financeiro (312 e 216 negativas), Storage (64 negativas) e restore operacional aguardam executor descartável autorizado. Production segue NO-GO.
 
 [Matriz funcional](MATRIZ_FUNCIONAL_COMPLETA.csv)
-
 
 ## 2 de dezembro de 2026 · Aceite na candidata de 129 caminhos
 
@@ -259,18 +246,18 @@ O tar `final-candidate-source.tar` corresponde aos 567 arquivos da tree `06eab3e
 
 A matriz conserva **15/110 aceitos**, 62 parciais, 8 bloqueados e 25 sem execução de aceite. Os checks locais já verdes e os resultados de OCR 23/23 e 35/36 permanecem vinculados às fontes verificadas. A execução atual não iniciou a WSL nem repetiu os testes da tree idêntica. O host Windows tem 3,70 GiB de RAM e cerca de 16 GiB livres. Uma VM Ubuntu 24.04 independente com Docker, acesso autorizado e recursos para a segunda stack segue pendente. [Inicialização](RELATORIO_BACKUP_RESTORE.md#inicialização-da-bancada-ubuntu-da-candidata-congelada) · [Solicitação ao proprietário](RELATORIO_HOMOLOGACAO_HOSPEDADA.md)
 
-| Lote | Execução e evidência aplicável |
-| ---- | ---------------------------- |
-| A · Segurança | Pendente na tree congelada. DEF-007/REC-X18 têm prova histórica de 58/58. Executar DEF-018, Storage, revogação e isolamento após qualificar origem e destino. A rotina oficial atual tem guards de GitHub Actions e usa reset na preparação. REC-X18 também contém `TRUNCATE`; o ensaio precisa de procedimento para destino vazio que preserve os controles da recuperação. |
-| B · Documentos | OCR local e 12 arquivos gerados reaproveitados. Executar scanner, identidade até gravação e reabertura, e três modelos em PF/PJ até versões, download e assinatura. O 503 de Storage em emissão continua sem revalidação com a cadeia completa. |
-| C · Funcionalidades | Pendente na nova bancada. Agrupar as 62 parciais por cadastro e vínculos, trabalho e pipeline, portal, administração e financeiro. Usar as jornadas dos três escritórios e registrar no mesmo caso ação, efeito após recarga e recusa pertinente. Atualizar a matriz apenas com prova observada. |
-| D · Financeiro e desempenho | 312/312 e 216 negativas permanecem históricas. Executar lote sem Chromium concorrente, com recebíveis, pagamentos, despesas, estornos, relatórios e multimoeda. Medir p95, erros, consultas, fila do pool e pico de memória com tráfego autenticado. A amostra HTML anônima permanece um teste da web. |
+| Lote                        | Execução e evidência aplicável                                                                                                                                                                                                                                                                                                                                               |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A · Segurança               | Pendente na tree congelada. DEF-007/REC-X18 têm prova histórica de 58/58. Executar DEF-018, Storage, revogação e isolamento após qualificar origem e destino. A rotina oficial atual tem guards de GitHub Actions e usa reset na preparação. REC-X18 também contém `TRUNCATE`; o ensaio precisa de procedimento para destino vazio que preserve os controles da recuperação. |
+| B · Documentos              | OCR local e 12 arquivos gerados reaproveitados. Executar scanner, identidade até gravação e reabertura, e três modelos em PF/PJ até versões, download e assinatura. O 503 de Storage em emissão continua sem revalidação com a cadeia completa.                                                                                                                              |
+| C · Funcionalidades         | Pendente na nova bancada. Agrupar as 62 parciais por cadastro e vínculos, trabalho e pipeline, portal, administração e financeiro. Usar as jornadas dos três escritórios e registrar no mesmo caso ação, efeito após recarga e recusa pertinente. Atualizar a matriz apenas com prova observada.                                                                             |
+| D · Financeiro e desempenho | 312/312 e 216 negativas permanecem históricas. Executar lote sem Chromium concorrente, com recebíveis, pagamentos, despesas, estornos, relatórios e multimoeda. Medir p95, erros, consultas, fila do pool e pico de memória com tráfego autenticado. A amostra HTML anônima permanece um teste da web.                                                                       |
 
-| Decisão | Estado atual |
-| ------- | ------------ |
-| `SOFTWARE_ACCEPTANCE_GO_NO_GO` | **NO-GO.** Faltam os lotes da candidata e o fechamento das capacidades obrigatórias. |
-| `STAGING_READINESS_GO_NO_GO` | **NO-GO.** Destinos, orçamento e autorização pendentes. A disponibilização privada pode ocorrer após autorização e verificação de isolamento, prontidão, scanner e login dos usuários de teste. |
-| `PRODUCTION_GO_NO_GO` | **NO-GO.** Pendente aceite do software, validação em staging e restauração operacional com RPO/RTO medidos. |
+| Decisão                        | Estado atual                                                                                                                                                                                    |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SOFTWARE_ACCEPTANCE_GO_NO_GO` | **NO-GO.** Faltam os lotes da candidata e o fechamento das capacidades obrigatórias.                                                                                                            |
+| `STAGING_READINESS_GO_NO_GO`   | **NO-GO.** Destinos, orçamento e autorização pendentes. A disponibilização privada pode ocorrer após autorização e verificação de isolamento, prontidão, scanner e login dos usuários de teste. |
+| `PRODUCTION_GO_NO_GO`          | **NO-GO.** Pendente aceite do software, validação em staging e restauração operacional com RPO/RTO medidos.                                                                                     |
 
 ## Execução autorizada da candidata final — 19h19
 

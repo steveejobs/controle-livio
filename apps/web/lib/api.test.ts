@@ -25,12 +25,37 @@ describe('authenticated API client', () => {
     });
   });
 
+  it('does not cache a malformed successful response or disguise it as an empty list', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('<html>unavailable</html>', { status: 200 }))
+      .mockResolvedValueOnce(new Response('{"items":[]}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { api } = await import('./api');
+    await expect(api('/clients')).rejects.toMatchObject({ status: 502 });
+    await expect(api('/clients')).resolves.toEqual({ items: [] });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('explicit no-store retries perform a fresh read instead of returning the cached result', async () => {
+    let version = 0;
+    const fetchMock = vi.fn(
+      async () => new Response(JSON.stringify({ version: ++version }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const { api } = await import('./api');
+    await expect(api('/clients')).resolves.toEqual({ version: 1 });
+    await expect(api('/clients', { cache: 'no-store' })).resolves.toEqual({ version: 2 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('sends the access token and selected organization', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ items: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
+      async () =>
+        new Response(JSON.stringify({ items: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
     );
     vi.stubGlobal('fetch', fetchMock);
     const { api } = await import('./api');
@@ -108,11 +133,12 @@ describe('authenticated API client', () => {
   });
 
   it('reaproveita leituras brevemente e invalida o cache após uma escrita', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ items: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ items: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
     );
     vi.stubGlobal('fetch', fetchMock);
     const { api } = await import('./api');
@@ -127,11 +153,12 @@ describe('authenticated API client', () => {
   });
 
   it('preserva leituras ao registrar eventos de navegação e visualização', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ items: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ items: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
     );
     vi.stubGlobal('fetch', fetchMock);
     const { api } = await import('./api');

@@ -8,7 +8,12 @@ import { Prisma } from '@livio/db';
 import { ApiExceptionFilter, sanitizeRequestPath } from './api-exception.filter';
 
 describe('API error path sanitization', () => {
-  it.each(['40001', '40P01'])('maps raw adapter SQLSTATE %s to a safe conflict', (code) => {
+  it.each([
+    ['40001', false],
+    ['40P01', false],
+    ['40001', true],
+    ['40P01', true],
+  ] as const)('maps SQLSTATE %s to a safe conflict (direct adapter: %s)', (code, direct) => {
     const json = vi.fn();
     const response = { status: vi.fn().mockReturnValue({ json }) };
     const host = {
@@ -24,7 +29,17 @@ describe('API error path sanitization', () => {
         driverAdapterError: { cause: { originalCode: code, originalMessage: 'secret-bank-data' } },
       },
     });
-    new ApiExceptionFilter().catch(error, host);
+    const failure = direct
+      ? Object.assign(new Error('TransactionWriteConflict'), {
+          name: 'DriverAdapterError',
+          cause: {
+            kind: 'TransactionWriteConflict',
+            originalCode: code,
+            originalMessage: 'secret-bank-data',
+          },
+        })
+      : error;
+    new ApiExceptionFilter().catch(failure, host);
     expect(response.status).toHaveBeenCalledWith(409);
     expect(JSON.stringify(json.mock.calls)).not.toContain('secret-bank-data');
   });

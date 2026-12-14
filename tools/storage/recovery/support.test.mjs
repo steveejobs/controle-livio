@@ -6,6 +6,10 @@ import {
   assertRecoveryArchive,
   assertRecoveryOwners,
   recoveryRestoreInventory,
+  sessionAuthorityInventory,
+  assertSessionAuthorityCatalog,
+  assertSessionAuthorityArchive,
+  assertSessionAuthorityOwners,
 } from './restore-inventory.mjs';
 
 const env = {
@@ -193,5 +197,39 @@ test('restore rejects function execute, search_path and security mode drift', ()
     const f = functionCatalogFixture();
     f[0][key] = value;
     assert.throws(() => assertRecoveryArchive(entries, privateCatalogFixture(), f));
+  }
+});
+
+test('session authority restore admits only the four reviewed ACL and owner identities', () => {
+  const rows = sessionAuthorityInventory.map((row) => ({
+    ...row,
+    owner: 'postgres',
+    config: ['search_path=pg_catalog'],
+    anon: false,
+    service: false,
+    onlyReviewedGrants: true,
+  }));
+  const entries = rows.map((row) => ({
+    description: 'ACL',
+    namespace: 'public',
+    name: 'FUNCTION ' + row.name + '(' + row.args + ')',
+    owner: row.owner,
+  }));
+  const owners = rows.map((row) => 'ROUTINE:public.' + row.name + '(' + row.types + '):postgres');
+  assert.equal(assertSessionAuthorityArchive(entries, rows), 4);
+  assertSessionAuthorityOwners(owners);
+  assert.throws(() => assertSessionAuthorityArchive([...entries.slice(1), entries[1]], rows));
+  assert.throws(() => assertSessionAuthorityOwners([...owners.slice(1), owners[1]]));
+  for (const changes of [
+    { anon: true },
+    { authenticated: true },
+    { service: true },
+    { onlyReviewedGrants: false },
+    { config: ['search_path=public'] },
+    { owner: 'authenticated' },
+  ]) {
+    assert.throws(() =>
+      assertSessionAuthorityCatalog([{ ...rows[0], ...changes }, ...rows.slice(1)]),
+    );
   }
 });

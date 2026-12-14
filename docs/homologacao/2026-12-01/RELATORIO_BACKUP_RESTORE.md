@@ -6,7 +6,6 @@ A contagem no Supabase confirmou 26 migrations e os 73 objetos originais por met
 
 O job de notificações continua no consumidor legado. Última conclusão observada em 2026-12-03T16:54:00.197Z. O reconciliador permanece sem agendamento. As duas intenções antigas continuam com leases vencidos e zero tentativas. DOCUMENT tem objeto e hash observado compatível. VERSION segue sem objeto observado na leitura. Para homologação, executar o diagnóstico no ref isolado com exclusão física desabilitada e medir deduplicação, falha e retomada antes de pedir autorização para o corte do Cron.
 
-
 ## 2 de dezembro de 2026 · Inspeção das duas intenções após otimização
 
 O dry-run da candidata 41d44193119f371a2e1723548dba2b4a55617985 manteve os estados OBJECT_CREATED e UPLOADING, lease expirado e zero tentativas. O objeto DOCX coincidiu com os hashes esperado e observado. A outra observação foi ABSENT naquela consulta. O corpo do reconciliador, as transições persistidas e os gatilhos foram preservados. A mudança reúne as checagens de criação da intenção em um único INSERT no caminho comum. A prova de recuperação operacional e restore da tree ainda requer destino autorizado descartável.
@@ -27,10 +26,10 @@ A retomada pelo reconciliador existente requer autorização de dispatch no dest
 
 O diagnóstico usou leitura do PostgreSQL, download privado com hash e consulta autenticada ao painel. As duas intenções têm lease vencida desde 15:33 UTC, zero tentativas, geração zero e nenhuma referência, documento vinculado ou retenção jurídica observada.
 
-| Finalidade | Estado e evidência | Decisão possível pelo reconciliador |
-| --- | --- | --- |
-| DOCUMENT | `OBJECT_CREATED`; DOCX presente no bucket privado. O SHA-256 do download coincide com o esperado e observado | Reavaliar elegibilidade de remoção após nova aquisição de lease e confirmação das referências |
-| VERSION | `UPLOADING`; o Storage respondeu objeto inexistente. Os metadados estão ausentes e apenas o hash esperado está registrado | Reavaliar ausência após o novo lease e as barreiras de integridade |
+| Finalidade | Estado e evidência                                                                                                        | Decisão possível pelo reconciliador                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| DOCUMENT   | `OBJECT_CREATED`; DOCX presente no bucket privado. O SHA-256 do download coincide com o esperado e observado              | Reavaliar elegibilidade de remoção após nova aquisição de lease e confirmação das referências |
+| VERSION    | `UPLOADING`; o Storage respondeu objeto inexistente. Os metadados estão ausentes e apenas o hash esperado está registrado | Reavaliar ausência após o novo lease e as barreiras de integridade                            |
 
 O painel retornou dois vencimentos, zero incidentes e worker e exclusão desabilitados. As duas sequências pararam durante uma emissão interrompida, e a avaliação automática ainda não ocorreu. A proposta exibe um aviso de vencimento independente do total de incidentes. Nenhum objeto ou intenção foi alterado. A leitura conferiu 26 migrations e 73 objetos originais. REC-X18 e a restauração ponta a ponta exigem a execução integrada descartável com destino vazio, preservando a adaptação separada.
 

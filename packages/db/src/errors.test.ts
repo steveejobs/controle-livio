@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Prisma } from './generated/client';
-import { matchesUniqueConstraint, postgresErrorCode } from './errors';
+import { isTransactionConflict, matchesUniqueConstraint, postgresErrorCode } from './errors';
 
 const expected = {
   fieldNames: ['tax_id_normalized', 'taxIdNormalized'],
@@ -30,6 +30,28 @@ describe('PostgreSQL SQLSTATE across Prisma drivers', () => {
     conflict({ code: 'secret-data', driverAdapterError: { cause: null } }),
   ])('does not expose unrelated error data: %j', (error) => {
     expect(postgresErrorCode(error)).toBeUndefined();
+  });
+});
+
+describe('commit-time PostgreSQL adapter conflicts', () => {
+  const raw = (originalCode: string, kind = 'TransactionWriteConflict') =>
+    Object.assign(new Error(kind), { name: 'DriverAdapterError', cause: { kind, originalCode } });
+  it.each(['40001', '40P01'])('recognizes a raw adapter rollback SQLSTATE %s', (code) => {
+    expect(postgresErrorCode(raw(code))).toBe(code);
+    expect(isTransactionConflict(raw(code))).toBe(true);
+  });
+  it.each([
+    raw('08006'),
+    raw('40001', 'ConnectionClosed'),
+    raw('23505'),
+    {
+      name: 'DriverAdapterError',
+      cause: { kind: 'TransactionWriteConflict', originalCode: '40001' },
+    },
+    new Error('40001'),
+    conflict({ code: '40001' }, 'P2028'),
+  ])('does not retry an unrelated or ambiguous failure', (error) => {
+    expect(isTransactionConflict(error)).toBe(false);
   });
 });
 

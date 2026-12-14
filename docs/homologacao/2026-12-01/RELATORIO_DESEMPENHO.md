@@ -12,7 +12,6 @@ Na tree final em localhost, 80 leituras autenticadas foram executadas em série,
 
 O contrato sintético emitido pela candidata foi recuperado pela API autenticada. As duas versões baixadas conferiram com os SHA-256 persistidos. O PDF de duas páginas foi renderizado e inspecionado com acentuação, valores, parcela, margens e área de assinatura visíveis. A cláusula sétima continua na segunda página sem texto fora da área. O XML do DOCX abriu sem marcadores de template pendentes. A renderização no Word e a revisão jurídica profissional permanecem pendentes. A inspeção completa dos 20 passos hospedados aguarda Preview.
 
-
 ## 3 de dezembro de 2026 · Preflight e qualificação local da release
 
 p95 das leituras locais autenticadas na tree dde532f7bbe791099350fd8c6859fdda7c4902e8. Clientes 1,06 s, dashboard 0,57 s, tarefas 1,42 s. São rotas de leitura, com 20 requisições seriadas por rota e sem erro observado.
@@ -29,7 +28,6 @@ Primeira emissão instrumentada da candidata em 45,99 s. Duas varreduras somaram
 
 O Container Runtime prepara as definições do ClamAV no diretório temporário, atualiza as assinaturas quando a idade exige, inicia clamd e libera a varredura após PING/PONG. A instância saudável reutiliza esse processo. A confirmação da partida na janela atual pelo log do provedor ficou pendente. Os HTTP 500 históricos, Prisma P2028 e timeout web permanecem inconclusivos. A captura sanitizada existente foi preservada.
 
-
 Após a troca, uma sonda adicional da web expirou em 15 s. O reteste retornou HTTP 200 em 0,54 s pelo localhost e em 0,07 s pelo IPv4 local. A API estava pronta. A causa do timeout permanece inconclusiva.
 
 ## 3 de dezembro de 2026 · Armazenamento e preservação da release
@@ -37,7 +35,6 @@ Após a troca, uma sonda adicional da web expirou em 15 s. O reteste retornou HT
 Amostra diagnóstica autenticada da emissão em API local isolada. HTTP 201 em 34970 ms, dos quais a instrumentação do handler contou 34584 ms. Duas chamadas ao scanner somaram 26231 ms. Quatro conferências de Storage somaram 2844 ms e dois uploads 762 ms. Renderização DOCX/PDF 115 ms. A instrumentação observou 72 comandos PostgreSQL, incluindo controle de transação. As operações podem se sobrepor. As medições isolam o custo observado nesta amostra, com cold start do scanner ainda não controlado.
 
 O ensaio anterior de 40,27 s permanece com a sua própria evidência. A prova nova é um único atendimento e não permite estimar p95 de emissão. Os p95 autenticados locais preservados são clientes 3,71 s, dashboard 0,69 s e tarefas 1,26 s. O perfil equivalente hospedado segue pendente.
-
 
 ## 3 de dezembro de 2026 · Seguimento da release 1.0
 
@@ -47,52 +44,50 @@ Na emissão autenticada de amostra sintética, o par DOCX/PDF retornou 201 em 40
 
 As ocorrências históricas de HTTP 500 no OCR, no recebível e na listagem documental, Prisma P2028 e timeout web seguem inconclusivas. Rotas e request IDs entram nos registros sanitizados existentes. Não houve alteração de limites ou timeouts.
 
-
 ## 2 de dezembro de 2026 · Inspeção funcional e candidata de 141 caminhos
 
 A consulta autenticada do dashboard retornou em 749 ms na amostra ativa. A geração real PF levou 34619 ms de ponta a ponta. O ensaio registrou 21740 ms acumulados no scanner e 72 comandos SQL. Fases sobrepostas não são somáveis. O p95 histórico de 21,32 s segue acima da meta e a amostra única não é um novo p95.
-
 
 ## 2 de dezembro de 2026 · Emissão com preparação concorrente e scanner serial
 
 Os mesmos seis casos PF/PJ foram reemitidos na bancada local. A primeira chamada de cada braço foi classificada separadamente. As cinco restantes oferecem uma amostra pequena e o p95 corresponde à maior observação. O braço candidato assinou os documentos após cada emissão. As tarefas de build e gates locais variaram entre os braços. Ambos usaram Supabase e scanner existentes. As medições por etapa totalizam trabalho e podem se sobrepor na candidata.
 
-| Medida | Tree de 127 | Tree de 129 |
-| --- | ---: | ---: |
-| Primeira emissão | 40382 ms | 39429 ms |
-| Emissão aquecida p50 | 20704 ms | 15474 ms |
-| Emissão aquecida p95 | 21057 ms | 21317 ms |
-| Scanner na primeira emissão, dois formatos | 21318 ms | 26487 ms |
-| Scanner mediana aquecida, dois formatos | 1602 ms | 1739 ms |
-| Comandos SQL no handler por caso | 74, 75, 79, 74, 75, 79 | 68, 68, 72, 68, 68, 72 |
-| Inspeções Storage por emissão | 4 | 4 |
-| Uploads Storage por emissão | 2 | 2 |
-| Erros HTTP de emissão | 0/6 | 0/6 |
+| Medida                                     |            Tree de 127 |            Tree de 129 |
+| ------------------------------------------ | ---------------------: | ---------------------: |
+| Primeira emissão                           |               40382 ms |               39429 ms |
+| Emissão aquecida p50                       |               20704 ms |               15474 ms |
+| Emissão aquecida p95                       |               21057 ms |               21317 ms |
+| Scanner na primeira emissão, dois formatos |               21318 ms |               26487 ms |
+| Scanner mediana aquecida, dois formatos    |                1602 ms |                1739 ms |
+| Comandos SQL no handler por caso           | 74, 75, 79, 74, 75, 79 | 68, 68, 72, 68, 68, 72 |
+| Inspeções Storage por emissão              |                      4 |                      4 |
+| Uploads Storage por emissão                |                      2 |                      2 |
+| Erros HTTP de emissão                      |                    0/6 |                    0/6 |
 
-| Etapa | 127 mediana aquecida | 129 mediana aquecida |
-| --- | ---: | ---: |
-| Carregamento dos dados | 536 ms | 474 ms |
-| Variáveis | 2 ms | 19 ms |
-| Renderização DOCX | 162 ms | 523 ms |
-| Renderização PDF | 24 ms | 266 ms |
-| Planejamento SQL | 1420 ms | 372 ms |
-| Transações de planejamento | 712 ms | 748 ms |
-| Bloqueios de intenções | 3502 ms | 3734 ms |
-| Mudanças de estado | 1443 ms | 1522 ms |
-| Varredura dos dois formatos | 1602 ms | 1739 ms |
-| Inspeção e SHA-256 no Storage | 3127 ms | 2677 ms |
-| Envio ao Storage | 742 ms | 769 ms |
-| Demais operações de recuperação | 2082 ms | 2794 ms |
-| Gravação das versões | 1773 ms | 1902 ms |
-| Auditoria | 356 ms | 376 ms |
-| Conferência de referências | 352 ms | 363 ms |
-| Leitura para a resposta | 354 ms | 367 ms |
+| Etapa                           | 127 mediana aquecida | 129 mediana aquecida |
+| ------------------------------- | -------------------: | -------------------: |
+| Carregamento dos dados          |               536 ms |               474 ms |
+| Variáveis                       |                 2 ms |                19 ms |
+| Renderização DOCX               |               162 ms |               523 ms |
+| Renderização PDF                |                24 ms |               266 ms |
+| Planejamento SQL                |              1420 ms |               372 ms |
+| Transações de planejamento      |               712 ms |               748 ms |
+| Bloqueios de intenções          |              3502 ms |              3734 ms |
+| Mudanças de estado              |              1443 ms |              1522 ms |
+| Varredura dos dois formatos     |              1602 ms |              1739 ms |
+| Inspeção e SHA-256 no Storage   |              3127 ms |              2677 ms |
+| Envio ao Storage                |               742 ms |               769 ms |
+| Demais operações de recuperação |              2082 ms |              2794 ms |
+| Gravação das versões            |              1773 ms |              1902 ms |
+| Auditoria                       |               356 ms |               376 ms |
+| Conferência de referências      |               352 ms |               363 ms |
+| Leitura para a resposta         |               354 ms |               367 ms |
 
-| Operação | 127 p95 | 129 p95 | Erros |
-| --- | ---: | ---: | ---: |
-| Clientes | 1497 ms | 1420 ms | 0/10 → 0/10 |
-| Dashboard | 742 ms | 729 ms | 0/10 → 0/10 |
-| Atualização de tarefa | 1742 ms | 1607 ms | 0/6 → 0/6 |
+| Operação              | 127 p95 | 129 p95 |       Erros |
+| --------------------- | ------: | ------: | ----------: |
+| Clientes              | 1497 ms | 1420 ms | 0/10 → 0/10 |
+| Dashboard             |  742 ms |  729 ms | 0/10 → 0/10 |
+| Atualização de tarefa | 1742 ms | 1607 ms |   0/6 → 0/6 |
 
 A configuração do escritório e o modelo são lidos do mesmo snapshot. A intenção nova é criada com um INSERT condicionado à inexistência dos metadados do objeto. Conflitos ainda resolvem e conferem a identidade persistida. As duas preparações se sobrepõem e a varredura de PDF ocorre após a varredura de DOCX. O hash após envio, dois uploads, quatro inspeções e a transação final permanecem exercitados.
 
@@ -102,30 +97,30 @@ O pooler local sinalizou us-east-2 e a API está configurada para cle1 no projet
 
 A/B autenticado entre a tree 345e8a608ffa19f15715f04cf4566de88bf14877 em uso e a tree 01a11ba49683d295c6aee6e9883586502328f8d5 na bancada. Mesmo escritório sintético, banco, limite de quatro conexões e sessão. Leituras intercaladas com dez observações por rota e por versão. Seis PATCH de prioridade da mesma tarefa por versão, com gravação, histórico e auditoria e retorno ao valor inicial. As 20 respostas de leitura foram equivalentes ao retirar o timestamp do dashboard. Cada versão retornou 401 ao selecionar o outro escritório. Amostras pequenas deixam o p95 próximo ao máximo.
 
-| Operação | p50 anterior | p50 atual | p95 anterior | p95 atual | Erros anterior / atual |
-| -------- | -----------: | --------: | -----------: | --------: | ---------------------: |
-| Clientes | 2.305 ms | 1.555 ms | 5.424 ms | 1.881 ms | 0/10 / 0/10 |
-| Dashboard | 2.675 ms | 771 ms | 3.241 ms | 1.503 ms | 0/10 / 0/10 |
-| PATCH de tarefa | 2.443 ms | 1.635 ms | 2.925 ms | 1.855 ms | 0/6 / 0/6 |
+| Operação        | p50 anterior | p50 atual | p95 anterior | p95 atual | Erros anterior / atual |
+| --------------- | -----------: | --------: | -----------: | --------: | ---------------------: |
+| Clientes        |     2.305 ms |  1.555 ms |     5.424 ms |  1.881 ms |            0/10 / 0/10 |
+| Dashboard       |     2.675 ms |    771 ms |     3.241 ms |  1.503 ms |            0/10 / 0/10 |
+| PATCH de tarefa |     2.443 ms |  1.635 ms |     2.925 ms |  1.855 ms |              0/6 / 0/6 |
 
 O p95 caiu 65%, 54% e 37%, respectivamente, neste A/B. A amostra de 125 para 127 abaixo oferece a contagem de eventos Prisma e a espera do pool. O A/B com a versão de 118 caminhos observou latência HTTP e equivalência funcional. A proposta continua acima de 1 s em clientes e PATCH. A fila vazia observada anteriormente e o RTT do pooler de 168–171 ms orientam a redução de viagens ao banco. O pool permaneceu em quatro.
 
 Seis emissões DOCX/PDF executadas sequencialmente na tree atual. A primeira levou 43.454 ms. Nas cinco aquecidas o p50 foi 19.645 ms e o p95 foi 20.391 ms. O p95 das seis inclui a partida fria. As seis assinaturas levaram de 18.700 a 22.930 ms. O tempo por etapa da primeira emissão e a mediana das cinco aquecidas vêm de instrumentação local. Etapas são cronometradas no handler e os totais HTTP incluem guardas, rota e serialização.
 
-| Etapa | Primeira | Mediana aquecida |
-| ----- | -------: | ---------------: |
-| Carregamento dos dados | 431 ms | 565 ms |
-| Resolução das variáveis | 4 ms | 1 ms |
-| Renderização DOCX | 186 ms | 33 ms |
-| Renderização PDF | 107 ms | 10 ms |
-| Planejamento da recuperação | 2.331 ms | 2.168 ms |
-| Scanner do par DOCX/PDF | 22.871 ms | 1.735 ms |
-| Verificações de presença e hash no Storage | 4.045 ms | 2.676 ms |
-| Upload | 886 ms | 759 ms |
-| Transições e leases da recuperação | 5.289 ms | 4.990 ms |
-| Gravação e vinculação das versões | 4.375 ms | 4.427 ms |
-| Auditoria | 365 ms | 369 ms |
-| Leitura para resposta | 375 ms | 371 ms |
+| Etapa                                      |  Primeira | Mediana aquecida |
+| ------------------------------------------ | --------: | ---------------: |
+| Carregamento dos dados                     |    431 ms |           565 ms |
+| Resolução das variáveis                    |      4 ms |             1 ms |
+| Renderização DOCX                          |    186 ms |            33 ms |
+| Renderização PDF                           |    107 ms |            10 ms |
+| Planejamento da recuperação                |  2.331 ms |         2.168 ms |
+| Scanner do par DOCX/PDF                    | 22.871 ms |         1.735 ms |
+| Verificações de presença e hash no Storage |  4.045 ms |         2.676 ms |
+| Upload                                     |    886 ms |           759 ms |
+| Transições e leases da recuperação         |  5.289 ms |         4.990 ms |
+| Gravação e vinculação das versões          |  4.375 ms |         4.427 ms |
+| Auditoria                                  |    365 ms |           369 ms |
+| Leitura para resposta                      |    375 ms |           371 ms |
 
 Planejamento, leases, verificações no Storage e vinculação somaram cerca de 14,3 s nas medianas por etapa. DOCX e PDF consumiram cerca de 43 ms. A meta de 5 s ainda requer reduzir viagens dessas operações preservando atomicidade, hashes e compensação, com DEF-007 e REC-X18 exercitados antes da adoção de uma nova implementação. Na porta ativa, a rejeição EICAR levou 44,55 s pelo fluxo HTTP completo e o PDF limpo seguinte levou 16,66 s. O tempo HTTP inclui autorização, auditoria, processamento do PDF e persistência quando aplicável. [Jornadas](RELATORIO_JORNADAS_E2E.md)
 
@@ -143,15 +138,15 @@ O log do deployment do scanner registrou 19.189 ms de inicialização interna. A
 
 API em loopback no Windows, mesmo escritório sintético, mesmo ref Supabase e limite local de quatro conexões. As leituras aquecidas têm dez observações por rota e braço. As gravações têm seis alterações dirigidas da prioridade da mesma tarefa de QA por braço, retornando à prioridade original. Os percentis usam posição de ordem arredondada para cima e são sensíveis à amostra pequena. As 27 respostas de leitura conferiram entre as árvores. A comparação retirou apenas o timestamp variável do dashboard.
 
-| Medida | Tree de 125 | Proposta de 127 |
-| --- | ---: | ---: |
-| Clientes p95 | 2.720 ms | 1.632 ms |
-| Dashboard p95 | 3.675 ms | 1.002 ms |
-| PATCH de tarefa p95 | 4.316 ms | 2.201 ms |
-| Eventos Prisma por clientes / dashboard / tarefa | 13 / 15 / 14 | 7 / 4 / 8 |
-| Fila observada nas leituras | 0 | 0 |
-| Máximo de conexões abertas nas leituras | 3 | 2 |
-| Erros de leitura e gravação | 0/33 | 0/33 |
+| Medida                                           |  Tree de 125 | Proposta de 127 |
+| ------------------------------------------------ | -----------: | --------------: |
+| Clientes p95                                     |     2.720 ms |        1.632 ms |
+| Dashboard p95                                    |     3.675 ms |        1.002 ms |
+| PATCH de tarefa p95                              |     4.316 ms |        2.201 ms |
+| Eventos Prisma por clientes / dashboard / tarefa | 13 / 15 / 14 |       7 / 4 / 8 |
+| Fila observada nas leituras                      |            0 |               0 |
+| Máximo de conexões abertas nas leituras          |            3 |               2 |
+| Erros de leitura e gravação                      |         0/33 |            0/33 |
 
 A mediana de membership caiu de 1.036 para 175 ms. A mediana de JWT aquecido ficou entre 1 e 2 ms e a decisão local de permissões ficou abaixo da resolução de 0,1 ms. A autorização persistida e o limite de requisições consumiram perto de 170 ms cada. O handler do dashboard passou de 1.207 para 171 ms. O de clientes permaneceu em aproximadamente 843 ms, incluindo lista, contatos, total e controle transacional. A conexão PostgreSQL levou 1.190 ms e oito SELECT 1 aquecidos ficaram entre 168 e 171 ms. O EXPLAIN ANALYZE somente leitura mediu 0,108 ms na página de clientes, 2,157 ms no grafo de membership e 0,677 ms no dashboard. Os planos usaram índices do escritório. O recorte indica que o trânsito entre esta bancada e o banco domina o custo. O volume sintético limita conclusões de escala. O p95 do dashboard ficou abaixo de 2 s. Clientes e gravação ainda excedem as metas.
 
@@ -167,12 +162,12 @@ O build limpo da proposta usou dez scripts iniciais, total de 253.987 bytes gzip
 
 API em loopback no Windows, candidata de 118 caminhos, Supabase hospedado e escritório B sintético. Cinco leituras sequenciais por rota após autenticação e quatro leituras mistas com concorrência máxima de dois. A API retornou 19 HTTP 200 e zero erros na amostra. O login direto no Supabase mediu 1.691 ms. Os percentis usam posição de ordem por arredondamento para cima.
 
-| Operação | n | p50 | p95 | p99 |
-| --- | ---: | ---: | ---: | ---: |
-| GET /auth/me | 5 | 2.683 ms | 5.319 ms | 5.319 ms |
-| GET /clients | 5 | 2.303 ms | 2.476 ms | 2.476 ms |
-| GET /dashboard/summary | 5 | 2.863 ms | 3.478 ms | 3.478 ms |
-| Leituras mistas, concorrência 2 | 4 | 4.372 ms | 7.785 ms | 7.785 ms |
+| Operação                        |   n |      p50 |      p95 |      p99 |
+| ------------------------------- | --: | -------: | -------: | -------: |
+| GET /auth/me                    |   5 | 2.683 ms | 5.319 ms | 5.319 ms |
+| GET /clients                    |   5 | 2.303 ms | 2.476 ms | 2.476 ms |
+| GET /dashboard/summary          |   5 | 2.863 ms | 3.478 ms | 3.478 ms |
+| Leituras mistas, concorrência 2 |   4 | 4.372 ms | 7.785 ms | 7.785 ms |
 
 Clientes e resumo excederam as metas de 500 ms e 2 s, respectivamente. Uma leitura de `pg_stat_activity` contou sete sessões do banco, incluindo a própria consulta. Atribuição por consulta, saturação do pool, CPU, memória, cold start independente, escrita concorrente e latência de geração continuam sem prova. As primeiras tentativas de instrumentação usavam o limite de upload incompatível com o bootstrap. Os números abaixo vêm da repetição com configuração válida. Os resultados medem a versão ativa de 118 caminhos.
 

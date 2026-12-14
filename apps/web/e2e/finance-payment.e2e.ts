@@ -111,7 +111,7 @@ test('payment form finds a client installment and submits the exact decimal amou
   await page.getByLabel('Valor recebido').fill('10,00');
   await page.getByLabel('Data do pagamento').fill('2026-10-20T12:00');
   await page.getByRole('button', { name: 'Confirmar pagamento' }).click();
-  await expect(page.getByRole('status')).toContainText('Pagamento confirmado');
+  await expect(page.getByRole('status').filter({ hasText: 'Pagamento confirmado' })).toBeVisible();
   expect(payment.amount).toBe('10.00');
   expect(payment.installmentId).toBe('installment-1');
   expect(payment.idempotencyKey).toBeTruthy();

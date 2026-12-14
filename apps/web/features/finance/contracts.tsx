@@ -220,7 +220,9 @@ export function Contracts({ permissions }: { permissions: readonly string[] }) {
             </label>
           )}
           <ServiceSelection disabled={busy} />
-          <ContractHearings disabled={busy} onChange={setContractHearings} />
+          {permissions.includes('calendar:create') && (
+            <ContractHearings disabled={busy} onChange={setContractHearings} />
+          )}
           <label>
             Início da vigência (opcional)
             <input name="startsAt" type="date" />

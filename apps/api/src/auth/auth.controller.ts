@@ -103,8 +103,8 @@ export class AuthController {
       throw new BadRequestException('Não foi possível identificar esta sessão de acesso');
     const id = accessEventId(`${actor.organizationId}:${actor.userId}:${accessKey}`);
     const now = new Date();
-    await this.prisma.$transaction([
-      this.prisma.activityEvent.createMany({
+    await this.prisma.$transaction(async (transaction) => {
+      const recorded = await transaction.activityEvent.createMany({
         data: [
           {
             id,
@@ -114,15 +114,22 @@ export class AuthController {
             subjectType: 'user',
             subjectId: actor.userId,
             summary: 'Acesso autenticado ao sistema',
+            occurredAt: now,
           },
         ],
         skipDuplicates: true,
-      }),
-      this.prisma.user.update({
-        where: { id: actor.userId },
-        data: { lastLoginAt: now },
-      }),
-    ]);
+      });
+      if (recorded.count === 1) {
+        await transaction.user.updateMany({
+          where: {
+            id: actor.userId,
+            organizationId: actor.organizationId,
+            OR: [{ lastLoginAt: null }, { lastLoginAt: { lt: now } }],
+          },
+          data: { lastLoginAt: now },
+        });
+      }
+    });
     return { recorded: true };
   }
 }

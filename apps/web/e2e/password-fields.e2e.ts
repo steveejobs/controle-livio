@@ -95,3 +95,19 @@ test('password recovery requests the expected redirect and shows a neutral confi
   ).toBeVisible();
   expect(recoveryRequested).toBe(true);
 });
+
+test('password change without an authenticated recovery session is rejected and offers a way back', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/reset-password');
+  await page.getByLabel('Nova senha', { exact: true }).fill('Synthetic-QA-123!');
+  await page.getByLabel('Confirme a nova senha', { exact: true }).fill('Synthetic-QA-123!');
+  await page.getByRole('button', { name: 'Salvar nova senha' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'sessão válida' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Salvar nova senha' })).toBeEnabled();
+  await expect(
+    page.getByRole('button', { name: 'Voltar para entrar ou solicitar outro link' }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});

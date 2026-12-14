@@ -111,7 +111,7 @@ export async function fixture(r, purpose, options = {}) {
       signerName: 'SYNTHETIC RECOVERY TEST',
       expiresInDays: 1,
     });
-  return {
+  const result = {
     ...(options.restoreCredentials ? { restoreCredentials: { email, password, profileId } } : {}),
     actor,
     clientId: client.id,
@@ -125,6 +125,19 @@ export async function fixture(r, purpose, options = {}) {
     authToken: login.data.session.access_token,
     memberId: member.id,
   };
+  // Keep credentials in the fixture's local closure; do not serialize them to IPC or evidence.
+  Object.defineProperty(result, 'freshAuthToken', {
+    enumerable: false,
+    value: async () => {
+      const fresh = await auth.auth.signInWithPassword({ email, password });
+      assert.equal(fresh.error, null);
+      assert.equal(fresh.data.user.id, profileId);
+      assert.ok(fresh.data.session?.access_token);
+      assert.notEqual(fresh.data.session.access_token, result.authToken);
+      return fresh.data.session.access_token;
+    },
+  });
+  return result;
 }
 
 export async function invokeWriter(r, input) {

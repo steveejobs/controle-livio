@@ -4,13 +4,11 @@
 
 O contrato sintético emitido pela candidata foi recuperado pela API autenticada. As duas versões baixadas conferiram com os SHA-256 persistidos. O PDF de duas páginas foi renderizado e inspecionado com acentuação, valores, parcela, margens e área de assinatura visíveis. A cláusula sétima continua na segunda página sem texto fora da área. O XML do DOCX abriu sem marcadores de template pendentes. A renderização no Word e a revisão jurídica profissional permanecem pendentes. A inspeção completa dos 20 passos hospedados aguarda Preview.
 
-
 ## 2 de dezembro de 2026 · Quadros de processos e OCR dirigido
 
 O aceite chegou a **93/110**. A consulta exibiu casos sintéticos em Processos, CRM jurídico e comercial e Cobrança, com exclusão das categorias fora de cada quadro. A busca por referência retornou o caso exato e a ficha reabriu depois da recarga. Outro escritório obteve busca vazia e 404 no recurso. OCR dirigido nesta árvore. CIN completo, CNH completo, CPF completo.
 
 A leitura final confirmou 26 migrations e 73 objetos originais por metadados. As duas intenções continuam vencidas e sem tentativas. O Cron de notificações permanece ativo na API anterior, com última conclusão observada em 2026-12-03T02:24:00.153Z. O agendamento de recuperação continua ausente.
-
 
 ## 2 de dezembro de 2026 · Inspeção funcional e candidata de 141 caminhos
 
@@ -20,7 +18,6 @@ O Chromium limpo confirmou título de 7/15 telas a 360 px, 14/15 a 768 e 15/15 a
 
 A inspeção independente verificou 18 artefatos históricos e 22 páginas PDF. Na nova emissão do contrato PF, DOCX passou no CRC, a cláusula sétima ficou junto do texto na p. 2 e cinco cópias assinadas foram preservadas. O original recebeu duas novas versões e outro escritório obteve 404. A renderização DOCX no Word e a sequência independente completa de 20 passos ficaram pendentes. No reteste de upload simultâneo, um pedido recebeu 201 e o outro, 503 upstream_http do scanner. A recarga, os hashes, a numeração e o isolamento passaram.
 
-
 ## 2 de dezembro de 2026 · Cadastro guiado e consultas na candidata ativa
 
 A candidata de 134 caminhos continua ativa via `npm run dev`. O aceite passou de 58 para **82/110**, com 22 parciais, 6 sem execução e 0 bloqueadas.
@@ -29,7 +26,6 @@ A jornada assistida comprovou o cadastro, a cobrança de R$ 132,47, o vínculo d
 
 A lista de equipe exibiu dados da organização correta. O filtro de busca da própria equipe permanece pendente. O filtro de datas da agenda passou, assim como a negativa do período incompleto e o isolamento. O filtro por tipo permaneceu pendente. A API de contratos filtrou por cliente e estado com isolamento. Filtros pela interface seguem pendentes. A consulta de pagamentos e o filtro por estado e cliente da API passaram. Filtros por período e estado pela interface continuam pendentes.
 
-
 Perfil reatribuído no navegador a usuário QA ativo, com PATCH 200, reabertura e vínculo preservado. Papel duplicado recebeu 400 e outro escritório recebeu 404. Auditoria confirmou a mudança e a restauração dos papéis originais.
 
 ## 2 de dezembro de 2026 · Busca global e troca da candidata local
@@ -37,7 +33,6 @@ Perfil reatribuído no navegador a usuário QA ativo, com PATCH 200, reabertura 
 A busca global já enviava a seleção, mas o módulo de Clientes copiava o valor apenas na montagem. O módulo passou a receber a seleção do componente pai, e cada ficha usa sua identidade para manter o próprio estado. A regressão automatizada abriu duas fichas sucessivas. O Chromium testou o caso no ambiente isolado e em localhost:3000 após a troca. A API confirmou a ficha, comprovante financeiro CONFIRMED e acervo, além de 404 para outro escritório.
 
 Evidências fechamento-nova-jornada-busca-134-isolada.json e fechamento-nova-jornada-busca-134-ativa.json.
-
 
 ## 2 de dezembro de 2026 · Portal, comprovantes e fechamento das pendências
 
@@ -55,7 +50,6 @@ A jornada isolada criou pipeline e etapas, confirmou a ordenação, desativou e 
 
 Evidências sanitizadas nos arquivos fechamento-pipelines-original-confirmacao.json, fechamento-pipelines-corrigido.json.
 
-
 ## 2 de dezembro de 2026 · Fechamento funcional por lotes
 
 Web em http://localhost:3000 via npm run dev, API NestJS em http://localhost:3001/v1. A instância local foi retomada na mesma tree 41d44193119f371a2e1723548dba2b4a55617985 após as portas ficarem indisponíveis. Web, liveness e readiness responderam 200. O supabase ioebcdpyrszokdyaoaqv mantém 26 migrations e 73 objetos originais conferidos por metadados. O tar da versão anterior de 127 caminhos está preservado.
@@ -65,7 +59,6 @@ Os seis casos documentais foram reaproveitados com comparação de árvores. A v
 Os roteiros percorreram movimentação, edição de prioridade, vínculos e arquivamento lógico de processo, mensagens da equipe, lembrete individual, filtros e paginação da auditoria. Os resultados cruzaram reabertura com negativas entre os escritórios sintéticos A e B. A nota interna reabriu na equipe e aguarda negativa via portal autenticado. Os artefatos sanitizados usam os nomes registrados na matriz.
 
 O HTTP 500 de recebível teve request ID 168b9df6-dc94-4a34-ae86-59f3af32186b. O reteste preservou o contrato já gravado e concluiu o recebível e o pagamento USD. A causa do primeiro 500, a do HTTP 500 inicial do OCR e a do Prisma P2028 permanecem inconclusivas. A correlação registra rota sanitizada, status e request ID; duração da transação e espera por conexão individual ficaram sem medição nesses erros.
-
 
 ## 2 de dezembro de 2026 · Modelos PF/PJ com geração, histórico e assinatura reais
 

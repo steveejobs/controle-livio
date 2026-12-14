@@ -11,6 +11,8 @@ import { CsvExportService } from './csv-export.service';
 import {
   reportNameSchema,
   reportRangeSchema,
+  reportPageQuerySchema,
+  type ReportPageQuery,
   type ReportName,
   type ReportRange,
 } from './report.schemas';
@@ -110,6 +112,30 @@ export class ReportsController {
     @CurrentActor() actor: AuthenticatedActor,
   ) {
     return this.reports.reconciliation(actor);
+  }
+
+  @Get(':report/page')
+  @RequirePermission('reports:view')
+  async page(
+    @CurrentActor() actor: AuthenticatedActor,
+    @Param('report', new ZodValidationPipe(reportNameSchema)) report: ReportName,
+    @Query(new ZodValidationPipe(reportPageQuerySchema)) query: ReportPageQuery,
+  ) {
+    const ranged = [
+      'receivables-due',
+      'received',
+      'accrual',
+      'cash-flow',
+      'cash-flow-by-client',
+    ].includes(report);
+    const range =
+      query.from && query.to
+        ? { from: query.from, to: query.to, groupBy: query.groupBy }
+        : undefined;
+    if (range && !reportRangeSchema.safeParse(range).success)
+      throw new BadRequestException('Período inválido');
+    if (ranged && !range) throw new BadRequestException('Relatório exige from e to');
+    return this.reports.page(actor, report, query.page, query.pageSize, range);
   }
 
   @Get(':report/export.csv')

@@ -15,6 +15,11 @@ import {
   recoveryFunctionQuery,
   assertRecoveryOwners,
   recoveryRestoreInventory,
+  sessionAuthorityQuery,
+  sessionAuthorityInventory,
+  assertSessionAuthorityCatalog,
+  assertSessionAuthorityArchive,
+  assertSessionAuthorityOwners,
 } from '../storage/recovery/restore-inventory.mjs';
 
 const excludedSchedulerSchemas = ['cron', 'net'];
@@ -390,6 +395,15 @@ const recoveryAclCount = assertRecoveryArchive(
 expectedRestoreInventory.sourceOwners += recoveryRestoreInventory.owners.length;
 expectedRestoreInventory.sourceAclRows += recoveryAclCount;
 expectedRestoreInventory.restoredAclRows += recoveryAclCount;
+const sessionAuthoritySource = JSON.parse(sql('postgres', sessionAuthorityQuery));
+const sessionAclCount = assertSessionAuthorityArchive(
+  tocEntries.map(({ entry }) => entry),
+  sessionAuthoritySource,
+);
+expectedRestoreInventory.sourceOwners += sessionAuthorityInventory.length;
+expectedRestoreInventory.sourceAclRows += sessionAclCount;
+expectedRestoreInventory.restoredAclRows += sessionAclCount;
+writeCheckpoint({ sessionAuthoritySource, sessionAclCount });
 const excludedExtensionEntries = tocEntries.filter(
   ({ entry }) => entry?.description === 'EXTENSION' && excludedSchedulerExtensions.has(entry.name),
 );
@@ -480,7 +494,7 @@ assert.equal(
 assert.equal(
   filteredTocEvidence.aclRowsRestored,
   expectedRestoreInventory.restoredAclRows,
-  'Restore list does not retain all 218 expected public ACL entries',
+  'Restore list does not retain the reviewed public ACL inventory',
 );
 assert.equal(
   filteredTocEvidence.defaultAclRowsRestored,
@@ -770,6 +784,7 @@ const ownerSnapshot = (database) =>
 const sourceGrantRecords = parsedGrantSnapshot('postgres');
 const sourceOwnerRecords = ownerSnapshot('postgres').split('\n').filter(Boolean);
 assertRecoveryOwners(sourceOwnerRecords);
+assertSessionAuthorityOwners(sourceOwnerRecords);
 writeCheckpoint({
   targetDatabase: target,
   restoreStage,
@@ -780,7 +795,7 @@ writeCheckpoint({
 assert.equal(
   sourceOwnerRecords.length,
   expectedRestoreInventory.sourceOwners,
-  'Synthetic source owner inventory differs from the expected 351 objects',
+  'Synthetic source owner inventory differs from the reviewed objects',
 );
 const normalizeRestoredGrantSemantics = (grants) =>
   [...grants].sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right)));
@@ -915,11 +930,15 @@ assert(
 );
 const restoredOwners = ownerSnapshot(target).split('\n').filter(Boolean);
 assertRecoveryOwners(restoredOwners);
+assertSessionAuthorityOwners(restoredOwners);
+const sessionAuthorityDestination = JSON.parse(sql(target, sessionAuthorityQuery));
+assertSessionAuthorityCatalog(sessionAuthorityDestination);
+writeCheckpoint({ sessionAuthorityDestination });
 assert(restoredOwners.length > 0, 'No public owners were found in the restore target');
 assert.equal(
   restoredOwners.length,
   expectedRestoreInventory.sourceOwners,
-  'Restore target does not contain all 351 expected owner entries',
+  'Restore target does not contain all reviewed owner entries',
 );
 assert.equal(restoreExecutorRole, 'supabase_admin', 'Unexpected restore executor owner mapping');
 const parseOwnerEntry = (entry) => {

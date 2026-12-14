@@ -56,7 +56,7 @@ const permissions = [
   'organization:update',
 ];
 
-async function mockApplication(page: Page) {
+async function mockApplication(page: Page, emptyOffice = false) {
   const unexpected: string[] = [];
   const createdMatters: Array<Record<string, unknown>> = [];
   const createdContracts: Array<Record<string, unknown>> = [];
@@ -195,38 +195,40 @@ async function mockApplication(page: Page) {
       body = { items: [{ id: 'qa-admin', fullName: 'QA', email: 'qa@example.test' }], total: 1 };
     } else if (pathname === '/v1/audit-logs') {
       body = {
-        items: [
-          {
-            id: 'activity:module-view',
-            kind: 'NAVIGATION',
-            action: 'MODULE_VIEW',
-            resource: 'user',
-            resourceId: 'qa-admin',
-            summary: 'Abriu Clientes',
-            changedFields: [],
-            occurredAt: '2026-10-21T15:00:00.000Z',
-            actorUserId: 'qa-admin',
-            actorName: 'QA',
-            actorEmail: 'qa@example.test',
-          },
-          {
-            id: 'audit:client-update',
-            kind: 'CHANGE',
-            action: 'UPDATE',
-            resource: 'client',
-            resourceId: 'client-qa',
-            targetLabel: 'Cliente QA',
-            changedFields: ['Nome', 'Telefone'],
-            occurredAt: '2026-10-21T14:00:00.000Z',
-            actorUserId: 'qa-admin',
-            actorName: 'QA',
-            actorEmail: 'qa@example.test',
-          },
-        ],
-        total: 2,
+        items: emptyOffice
+          ? []
+          : [
+              {
+                id: 'activity:module-view',
+                kind: 'NAVIGATION',
+                action: 'MODULE_VIEW',
+                resource: 'user',
+                resourceId: 'qa-admin',
+                summary: 'Abriu Clientes',
+                changedFields: [],
+                occurredAt: '2026-10-21T15:00:00.000Z',
+                actorUserId: 'qa-admin',
+                actorName: 'QA',
+                actorEmail: 'qa@example.test',
+              },
+              {
+                id: 'audit:client-update',
+                kind: 'CHANGE',
+                action: 'UPDATE',
+                resource: 'client',
+                resourceId: 'client-qa',
+                targetLabel: 'Cliente QA',
+                changedFields: ['Nome', 'Telefone'],
+                occurredAt: '2026-10-21T14:00:00.000Z',
+                actorUserId: 'qa-admin',
+                actorName: 'QA',
+                actorEmail: 'qa@example.test',
+              },
+            ],
+        total: emptyOffice ? 0 : 2,
         page: 1,
         pageSize: 25,
-        pages: 1,
+        pages: emptyOffice ? 0 : 1,
       };
     } else if (pathname === '/v1/documents/office-settings') {
       body = { configured: false, settings: null };
@@ -255,16 +257,16 @@ async function mockApplication(page: Page) {
     } else if (pathname === '/v1/admin/access-alerts') {
       body = { enabled: false, times: ['09:00'], timezone: 'America/Sao_Paulo' };
     } else if (pathname.startsWith('/v1/reports/')) {
-      body = { basis: 'qa', rows: [] };
+      body = { basis: 'qa', rows: [], total: 0, page: 1, pageSize: 50, pages: 0 };
     } else if (pathname === '/v1/health/live') {
       body = { status: 'ok' };
     } else if (pathname === '/v1/clients') {
       body = {
-        items: [{ id: 'client-qa', displayName: 'Cliente QA' }],
-        total: 1,
+        items: emptyOffice ? [] : [{ id: 'client-qa', displayName: 'Cliente QA' }],
+        total: emptyOffice ? 0 : 1,
         page: 1,
         pageSize: 100,
-        pages: 1,
+        pages: emptyOffice ? 0 : 1,
       };
     } else if (pathname === '/v1/finance/service-catalog') {
       body = [];
@@ -335,7 +337,7 @@ async function mockApplication(page: Page) {
     } else if (pathname === '/v1/matters/responsibles/lawyers') {
       body = [{ id: 'qa-lawyer', fullName: 'Advogado QA' }];
     } else if (pathname === '/v1/pipelines') {
-      body = pipelines;
+      body = emptyOffice ? [] : pipelines;
     } else if (
       [
         '/v1/clients',
@@ -379,6 +381,14 @@ for (const viewport of [
     page.on('pageerror', (error) => browserErrors.push(error.message));
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Visão geral' })).toBeVisible();
+    if (viewport.width === 360) await page.getByRole('button', { name: 'Abrir navegação' }).click();
+    const nav = page.locator('#primary-navigation');
+    const labels = await nav.getByRole('button').allTextContents();
+    expect(labels.findIndex((label) => label.includes('Recebíveis'))).toBeLessThan(
+      labels.findIndex((label) => label.includes('Processos')),
+    );
+    await expect(nav.getByText('Contas e cobranças', { exact: true })).toBeVisible();
+    if (viewport.width === 360) await page.keyboard.press('Escape');
     await expect(
       page.locator('#primary-navigation').getByRole('button', {
         name: 'CRM comercial',
@@ -598,4 +608,92 @@ for (const viewport of [
     expect(unexpected).toEqual([]);
     expect(browserErrors).toEqual([]);
   });
+}
+
+// This is a mocked browser test, not a hosted tenant or a live authorization proof.
+for (const width of [320, 768]) {
+  test(
+    'new office has contextual navigation and useful empty/error states at ' + width + 'px',
+    async ({ page }) => {
+      test.setTimeout(180_000);
+      await page.setViewportSize({ width, height: 820 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const { unexpected } = await mockApplication(page, true);
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      let teamReads = 0;
+      await page.route('**/v1/admin/users', (route) => {
+        teamReads++;
+        return route.fulfill({
+          status: teamReads === 1 ? 503 : 200,
+          contentType: 'application/json',
+          headers: { 'access-control-allow-origin': '*' },
+          body: teamReads === 1 ? JSON.stringify({ message: 'Temporary outage' }) : '[]',
+        });
+      });
+      await page.goto('/');
+      await expect(page.getByRole('heading', { name: 'Visão geral' })).toBeVisible();
+      let documentReads = 0;
+      for (const [label, heading] of modules) {
+        if (label === 'Documentos') {
+          await page.route(/\/v1\/documents(?:\?|$)/, (route) => {
+            if (route.request().method() !== 'GET') return route.fallback();
+            documentReads++;
+            if (documentReads !== 1) return route.fallback();
+            return route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              headers: { 'access-control-allow-origin': '*' },
+              body: JSON.stringify({ items: null, total: 0 }),
+            });
+          });
+        }
+        await page.getByRole('button', { name: 'Abrir navegação' }).click();
+        await page
+          .locator('#primary-navigation')
+          .getByRole('button', { name: label, exact: true })
+          .click();
+        await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+        if (label === 'Usuários e permissões') {
+          const failure = page
+            .getByRole('alert')
+            .filter({ hasText: 'Não foi possível carregar a equipe.' });
+          await expect(failure).toBeVisible();
+          await expect(page.getByText('Nenhum usuário cadastrado')).toHaveCount(0);
+          await failure.getByRole('button', { name: 'Tentar novamente' }).click();
+          await expect(page.getByText('Nenhum usuário cadastrado')).toBeVisible();
+          await expect(
+            page.getByText('Ainda não há perfis disponíveis.', { exact: false }),
+          ).toBeVisible();
+        } else if (label === 'Documentos') {
+          const failure = page
+            .getByRole('alert')
+            .filter({ hasText: 'Não foi possível interpretar a lista.' });
+          await expect(failure).toBeVisible();
+          await failure.getByRole('button', { name: 'Tentar novamente' }).click();
+          await expect(page.getByText('Para que serve', { exact: true }).first()).toBeVisible();
+          expect(documentReads).toBeGreaterThanOrEqual(2);
+        } else if (label === 'Recebíveis') {
+          for (const [title, emptyText] of [
+            ['Parcelas e recebíveis', 'Nenhum recebível cadastrado'],
+            ['Pagamentos recebidos', 'Nenhum pagamento registrado ainda'],
+            ['Despesas', 'Nenhuma despesa neste filtro'],
+          ] as const) {
+            await page.getByRole('heading', { name: title, exact: true }).scrollIntoViewIfNeeded();
+            await expect(page.getByText(emptyText, { exact: true })).toBeVisible();
+          }
+          await expect(page.getByText('Para que serve', { exact: true }).first()).toBeVisible();
+        } else if (label !== 'Visão geral') {
+          await expect(page.getByText('Para que serve', { exact: true }).first()).toBeVisible();
+        }
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+          label,
+        ).toBeLessThanOrEqual(width);
+      }
+      expect(teamReads).toBeGreaterThanOrEqual(2);
+      expect(errors).toEqual([]);
+      expect(unexpected).toEqual([]);
+    },
+  );
 }

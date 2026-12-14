@@ -368,6 +368,7 @@ export function FinanceOperations({
   const canCreateDocuments = permissions.includes('documents:create');
   const canViewDocuments = permissions.includes('documents:view');
   const canViewClients = permissions.includes('clients:view');
+  const canViewContracts = permissions.includes('contracts:view');
   const canCreateReceipt = permissions.includes('receipts:create');
   const canReviewReceipt = permissions.includes('receipts:approve');
   const canManageExpensePolicy = isAdministrator && permissions.includes('organization:update');
@@ -455,7 +456,9 @@ export function FinanceOperations({
       : undefined,
   );
   const receivableContracts = usePaginatedData<ContractOption>(
-    mode === 'receivable' && canCreateReceivable ? '/finance/contracts' : undefined,
+    mode === 'receivable' && canCreateReceivable && canViewContracts
+      ? '/finance/contracts'
+      : undefined,
     100,
   );
   const [adjusting, setAdjusting] = useState<string>();
@@ -980,32 +983,34 @@ export function FinanceOperations({
             }}
             required
           />
-          <label>
-            Contrato associado (opcional)
-            <select
-              name="contractId"
-              value={receivableContractId}
-              onChange={(event) => setReceivableContractId(event.target.value)}
-              disabled={!receivableClientId || receivableContracts.loading}
-            >
-              <option value="">Sem vínculo com contrato</option>
-              {receivableContracts.data?.items
-                .filter((contract) => contract.clientId === receivableClientId)
-                .map((contract) => (
-                  <option value={contract.id} key={contract.id}>
-                    {contract.number} · {contract.title}
-                  </option>
-                ))}
-            </select>
-            {receivableClientId && receivableContracts.error && (
-              <small role="alert">
-                Não foi possível carregar os contratos.{' '}
-                <button type="button" onClick={receivableContracts.retry}>
-                  Tentar novamente
-                </button>
-              </small>
-            )}
-          </label>
+          {canViewContracts && (
+            <label>
+              Contrato associado (opcional)
+              <select
+                name="contractId"
+                value={receivableContractId}
+                onChange={(event) => setReceivableContractId(event.target.value)}
+                disabled={!receivableClientId || receivableContracts.loading}
+              >
+                <option value="">Sem vínculo com contrato</option>
+                {receivableContracts.data?.items
+                  .filter((contract) => contract.clientId === receivableClientId)
+                  .map((contract) => (
+                    <option value={contract.id} key={contract.id}>
+                      {contract.number} · {contract.title}
+                    </option>
+                  ))}
+              </select>
+              {receivableClientId && receivableContracts.error && (
+                <small role="alert">
+                  Não foi possível carregar os contratos.{' '}
+                  <button type="button" onClick={receivableContracts.retry}>
+                    Tentar novamente
+                  </button>
+                </small>
+              )}
+            </label>
+          )}
           <label>
             Código da cobrança
             <input name="reference" required placeholder="HON-2026-001" />
@@ -1232,7 +1237,18 @@ export function FinanceOperations({
               registros
             </span>
           </div>
-          {receivables.data && receivables.data.items.length === 0 ? (
+          {!receivables.data ? (
+            !receivables.error && (
+              <div className="surface empty" role="status">
+                <strong>
+                  {receivablesViewport.visible
+                    ? 'Carregando recebíveis…'
+                    : 'Consulta de recebíveis'}
+                </strong>
+                <span>Consulte cobranças, parcelas e vencimentos nesta seção.</span>
+              </div>
+            )
+          ) : receivables.data.items.length === 0 ? (
             <div role="region" aria-label="Recebíveis">
               <div className="surface empty">
                 <strong>Nenhum recebível cadastrado</strong>
@@ -1502,7 +1518,16 @@ export function FinanceOperations({
               </button>
             </div>
           </form>
-          {payments.data && payments.data.items.length === 0 ? (
+          {!payments.data ? (
+            !payments.error && (
+              <div className="surface empty" role="status">
+                <strong>
+                  {paymentsViewport.visible ? 'Carregando pagamentos…' : 'Consulta de pagamentos'}
+                </strong>
+                <span>Consulte entradas confirmadas, comprovantes e estornos nesta seção.</span>
+              </div>
+            )
+          ) : payments.data.items.length === 0 ? (
             <div role="region" aria-label="Pagamentos">
               <div className="surface empty">
                 <strong>
@@ -1753,13 +1778,22 @@ export function FinanceOperations({
                 Aprovar estorna o lançamento original e registra a versão corrigida no histórico.
               </p>
             </div>
-            <span>{paymentChangeRequests.data?.total ?? 0} solicitações</span>
+            <span>
+              {paymentChangeRequests.data?.total ??
+                (paymentChangeRequests.error ? 'Indisponível' : 'A consultar')}{' '}
+              solicitações
+            </span>
           </div>
           {paymentChangeRequests.error && (
             <div className="notice notice-error" role="alert">
               {paymentChangeRequests.error.message}
               <button onClick={paymentChangeRequests.retry}>Tentar novamente</button>
             </div>
+          )}
+          {!paymentChangeRequests.data && !paymentChangeRequests.error && (
+            <p className="section-note" role="status">
+              As solicitações serão carregadas nesta seção.
+            </p>
           )}
           <div className="payment-approval-list">
             {paymentChangeRequests.data?.items.map((request) => (
@@ -2019,9 +2053,16 @@ export function FinanceOperations({
           </div>
           {expenses.error && !expenses.data ? (
             <div className="notice notice-error" role="alert">
-              {expenses.error.message}
+              {expenses.error.message} <button onClick={expenses.retry}>Tentar novamente</button>
             </div>
-          ) : expenses.data && expenses.data.items.length === 0 ? (
+          ) : !expenses.data ? (
+            <div className="surface empty" role="status">
+              <strong>
+                {expensesViewport.visible ? 'Carregando despesas…' : 'Consulta de despesas'}
+              </strong>
+              <span>Consulte gastos, vencimentos e aprovações nesta seção.</span>
+            </div>
+          ) : expenses.data.items.length === 0 ? (
             <div role="region" aria-label="Despesas">
               <div className="surface empty">
                 <strong>Nenhuma despesa neste filtro</strong>

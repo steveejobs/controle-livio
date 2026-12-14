@@ -822,7 +822,18 @@ export async function runIdentityIntegrity(env = process.env) {
         signatureSha256: row.signatureSha256,
       };
     });
-    await runOperationalMatrix({ db, check, request, expectStatus, organization, actor });
+    await runOperationalMatrix({
+      db,
+      check,
+      request,
+      expectStatus,
+      organization,
+      actor,
+      createAuthClient: () =>
+        createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        }),
+    });
     evidence.setup = 'PASS';
   } catch (error) {
     evidence.setup = { status: 'FAIL', name: error.name, code: error.code ?? null };

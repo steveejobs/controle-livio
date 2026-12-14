@@ -2493,7 +2493,7 @@ test('jornada 3: despesa, aprovação independente, pagamento e fluxo de caixa',
       const displayedCashFlowPromise = adminPage.waitForResponse((response) => {
         const url = new URL(response.url());
         return (
-          url.pathname.endsWith('/v1/reports/cash-flow') &&
+          url.pathname.endsWith('/v1/reports/cash-flow/page') &&
           url.searchParams.get('groupBy') === 'day' &&
           url.searchParams.get('from') === cashFlowWindow.fromDate &&
           url.searchParams.get('to') === cashFlowWindow.toDate
@@ -2511,7 +2511,7 @@ test('jornada 3: despesa, aprovação independente, pagamento e fluxo de caixa',
       const reportTable = adminPage.getByRole('table');
       const headers = await reportTable.locator('thead th').allTextContents();
       const paidExpensesColumn = headers.findIndex(
-        (header) => header.trim().toLowerCase() === 'paid expenses',
+        (header) => header.trim().toLowerCase() === 'despesas pagas',
       );
       expect(paidExpensesColumn).toBeGreaterThanOrEqual(0);
       const renderedRows = reportTable.locator('tbody tr');

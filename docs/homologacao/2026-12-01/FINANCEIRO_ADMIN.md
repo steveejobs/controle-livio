@@ -4,7 +4,6 @@
 
 O aceite passou de 96 para **98/110** na versão ativa de 141 caminhos. A ficha parcial com perfil Secretaria passou na interface e na API, com negativas de acesso financeiro e entre escritórios. Aprovação e rejeição de despesas passaram com dois operadores, reabertura e autoria auditada.
 
-
 ## 2 de dezembro de 2026 · Revisão de pagamentos
 
 Aceite de **96/110**.
@@ -16,7 +15,6 @@ A fila administrativa exibiu os pedidos pendentes. O Financeiro viu apenas solic
 Administrador aprovou uma solicitação e recusou a outra no navegador. A aprovação estornou o original e gravou substituto de R$ 27,75 com alocação única. A recusa preservou o original. Nova consulta confirmou estados, auditoria, dois avisos internos e negativas 403 e 404.
 
 O ensaio inicial de ativação do perfil de teste pela interface expirou. O Supabase Auth verificou posteriormente o convite por link e a definição de senha via SDK. As verificações funcionais foram executadas pela interface após login real.
-
 
 ## 2 de dezembro de 2026 · Portal, comprovantes e fechamento das pendências
 
@@ -33,7 +31,6 @@ Recebimentos, competência, vencimentos, inadimplência, aging, parcelas parcial
 O HTTP 500 de recebível teve request ID 168b9df6-dc94-4a34-ae86-59f3af32186b. O reteste preservou o contrato já gravado e concluiu o recebível e o pagamento USD. A causa do primeiro 500, a do HTTP 500 inicial do OCR e a do Prisma P2028 permanecem inconclusivas. A correlação registra rota sanitizada, status e request ID; duração da transação e espera por conexão individual ficaram sem medição nesses erros.
 
 A jornada de decisão para despesas aguarda outro aprovador sintético ativo da mesma organização. Contratos vigentes foram consultados sem registro positivo. O cenário de receita por advogado aguarda vínculo positivo. Os ensaios integrados financeiros aguardam executor descartável autorizado.
-
 
 A frente foi executada no worktree principal com base em `6eedd0f291c7509e225e5305b1ad112c7c3f1cf8`, com correções locais de relatórios, apresentação monetária e gestão de papéis. Os resultados abaixo distinguem a execução de 1º de dezembro das provas anteriores de CI. Todos os registros criados para esta execução são sintéticos.
 

@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Prisma, type AuditAction } from '@livio/db';
-import type { AuthenticatedActor, PermissionCode } from '@livio/shared';
+import { canAccessFinance, type AuthenticatedActor, type PermissionCode } from '@livio/shared';
 import { CurrentActor } from '../auth/current-actor.decorator';
 import { AuthenticatedRoute } from '../auth/authenticated-route.decorator';
 import { RequireAdministrator } from '../auth/require-administrator.decorator';
@@ -175,7 +175,11 @@ export class AuditController {
     @CurrentActor() actor: AuthenticatedActor,
     @Body(new ZodValidationPipe(moduleViewSchema)) input: ModuleViewInput,
   ) {
-    if (!actor.permissions.includes(modulePermissions[input.module]))
+    if (
+      input.module === 'finance'
+        ? !canAccessFinance(actor.permissions)
+        : !actor.permissions.includes(modulePermissions[input.module])
+    )
       throw new ForbiddenException('Acesso negado a esta área do sistema.');
     if (input.module === 'audit' && !actor.isAdministrator)
       throw new ForbiddenException('Apenas Administrador pode consultar as atividades do sistema.');

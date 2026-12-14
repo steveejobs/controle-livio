@@ -86,3 +86,93 @@ export function assertRecoveryOwners(records) {
     'Recovery owner inventory differs from the reviewed objects',
   );
 }
+
+// Reviewed additions from migrations 20261201100000 and 20261201130000.
+// The 2026-12-08 CI archive has exactly these four new public routine ACLs.
+export const sessionAuthorityInventory = [
+  {
+    name: 'livio_advance_membership_session_cutoff',
+    args: '',
+    types: '',
+    definer: false,
+    authenticated: false,
+  },
+  {
+    name: 'livio_authorized_session_memberships',
+    args: 'target_profile_id uuid, target_session_id uuid, target_organization_id uuid',
+    types: 'uuid,uuid,uuid',
+    definer: true,
+    authenticated: false,
+  },
+  {
+    name: 'livio_current_session_membership_ids',
+    args: '',
+    types: '',
+    definer: true,
+    authenticated: true,
+  },
+  {
+    name: 'livio_revoke_archived_client_sessions',
+    args: '',
+    types: '',
+    definer: true,
+    authenticated: false,
+  },
+];
+export const sessionAuthorityQuery = `
+SELECT coalesce(json_agg(f ORDER BY f.name),'[]')::text FROM (
+ SELECT p.proname AS name, pg_get_function_identity_arguments(p.oid) AS args,
+ pg_get_userbyid(p.proowner) AS owner, p.prosecdef AS definer, p.proconfig AS config,
+ has_function_privilege('anon',p.oid,'EXECUTE') AS anon,
+ has_function_privilege('authenticated',p.oid,'EXECUTE') AS authenticated,
+ has_function_privilege('service_role',p.oid,'EXECUTE') AS service,
+ NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+  WHERE a.grantee<>p.proowner AND (a.grantee<> (SELECT oid FROM pg_roles WHERE rolname='authenticated')
+    OR p.proname<>'livio_current_session_membership_ids' OR a.privilege_type<>'EXECUTE' OR a.is_grantable)) AS "onlyReviewedGrants"
+ FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+ WHERE n.nspname='public' AND p.proname IN (
+ 'livio_advance_membership_session_cutoff','livio_authorized_session_memberships',
+ 'livio_current_session_membership_ids','livio_revoke_archived_client_sessions')
+) f`;
+export function assertSessionAuthorityCatalog(rows) {
+  assert.ok(Array.isArray(rows));
+  assert.deepEqual(
+    rows.map((row) => row.name).sort(),
+    sessionAuthorityInventory.map((row) => row.name).sort(),
+  );
+  for (const expected of sessionAuthorityInventory) {
+    const row = rows.find((row) => row.name === expected.name);
+    assert.equal(row.args, expected.args);
+    assert.equal(row.owner, 'postgres');
+    assert.equal(row.definer, expected.definer);
+    assert.deepEqual(row.config, ['search_path=pg_catalog']);
+    assert.equal(row.anon, false);
+    assert.equal(row.authenticated, expected.authenticated);
+    assert.equal(row.service, false);
+    assert.equal(row.onlyReviewedGrants, true);
+  }
+}
+export function assertSessionAuthorityArchive(entries, rows) {
+  assertSessionAuthorityCatalog(rows);
+  const names = sessionAuthorityInventory
+    .map((row) => 'FUNCTION ' + row.name + '(' + row.args + ')')
+    .sort();
+  const found = entries.filter(
+    (entry) =>
+      entry?.description === 'ACL' &&
+      entry.namespace === 'public' &&
+      sessionAuthorityInventory.some((row) => entry.name.startsWith('FUNCTION ' + row.name + '(')),
+  );
+  assert.deepEqual(found.map((entry) => entry.name).sort(), names);
+  assert.ok(found.every((entry) => entry.owner === 'postgres'));
+  return found.length;
+}
+export function assertSessionAuthorityOwners(records) {
+  const expected = sessionAuthorityInventory
+    .map((row) => 'ROUTINE:public.' + row.name + '(' + row.types + '):postgres')
+    .sort();
+  const found = records.filter((entry) =>
+    sessionAuthorityInventory.some((row) => entry.startsWith('ROUTINE:public.' + row.name + '(')),
+  );
+  assert.deepEqual(found.sort(), expected);
+}

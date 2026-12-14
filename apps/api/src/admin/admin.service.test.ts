@@ -268,3 +268,222 @@ describe('identidade de recuperação no Auth', () => {
     await expect(service.recoveryLink('auth-profile')).rejects.toMatchObject({ status: 503 });
   });
 });
+
+describe('individually delegated employee permissions', () => {
+  const proprietor = {
+    ...actor,
+    permissions: ['users:manage', 'roles:manage'] as AuthenticatedActor['permissions'],
+  };
+  const individualPermissions = ['calendar:view', 'calendar:create'] as const;
+  function individualFixture() {
+    const { transaction, audit } = fixture(null);
+    transaction.role.findMany.mockResolvedValue([{ id: 'former-role', key: 'secretary' }]);
+    const permissions = individualPermissions.map((code, i) => ({
+      id: 'permission-' + i,
+      resource: 'calendar',
+      action: code.split(':')[1],
+    }));
+    const tx = Object.assign(transaction, {
+      permission: { findMany: vi.fn().mockResolvedValue(permissions) },
+      role: {
+        ...transaction.role,
+        findUnique: vi.fn().mockResolvedValue(null),
+        upsert: vi.fn().mockResolvedValue({ id: 'individual-role' }),
+      },
+      rolePermission: { deleteMany: vi.fn(), createMany: vi.fn() },
+      userRole: { ...transaction.userRole, count: vi.fn().mockResolvedValue(0) },
+      organizationMemberRole: {
+        ...transaction.organizationMemberRole,
+        count: vi.fn().mockResolvedValue(0),
+      },
+      user: {
+        ...transaction.user,
+        create: vi
+          .fn()
+          .mockImplementation(async ({ data }) => ({ id: data.id, email: data.email })),
+      },
+      profile: { upsert: vi.fn() },
+    });
+    const memberCreate = vi.fn();
+    const db = Object.assign(tx, {
+      organizationMember: {
+        ...tx.organizationMember,
+        create: memberCreate,
+        count: vi.fn().mockResolvedValue(1),
+      },
+      $transaction: vi.fn(async (operation) => operation(tx)),
+    });
+    const auth = {
+      invite: vi.fn().mockResolvedValue({
+        user: { id: 'auth-user' },
+        invitationUrl: 'https://example.test/invite',
+      }),
+      removeUser: vi.fn(),
+    };
+    const service = new AdminService(db as never, auth as never, audit as never);
+    return { db, tx, auth, audit, service };
+  }
+  it('invites an employee with a private role in the same transaction', async () => {
+    const { db, tx, service, auth } = individualFixture();
+    const result = await service.createUser(proprietor, {
+      email: 'secretary@example.test',
+      fullName: 'Secretaria QA',
+      delivery: 'LINK',
+      roleIds: [],
+      individualPermissions: [...individualPermissions],
+    });
+    expect(auth.invite).toHaveBeenCalledOnce();
+    expect(db.role.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({
+          key: 'individual-' + result.id,
+          isSystem: false,
+          organizationId: 'org',
+        }),
+      }),
+    );
+    expect(tx.rolePermission.createMany).toHaveBeenCalledWith({
+      data: [
+        { organizationId: 'org', roleId: 'individual-role', permissionId: 'permission-0' },
+        { organizationId: 'org', roleId: 'individual-role', permissionId: 'permission-1' },
+      ],
+    });
+    expect(tx.user.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          roles: {
+            create: [{ organizationId: 'org', roleId: 'individual-role', assignedById: 'admin' }],
+          },
+        }),
+      }),
+    );
+    expect(db.organizationMember.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          roles: {
+            create: [
+              {
+                organizationId: 'org',
+                roleId: 'individual-role',
+                assignedByMembershipId: 'admin-membership',
+              },
+            ],
+          },
+        }),
+      }),
+    );
+  });
+  it('replaces previous role assignments rather than adding permissions to them', async () => {
+    const { service, tx, audit } = individualFixture();
+    await expect(
+      service.setUserRoles(proprietor, 'user', {
+        roleIds: [],
+        individualPermissions: [...individualPermissions],
+      }),
+    ).resolves.toMatchObject({ roleIds: ['individual-role'] });
+    expect(tx.organizationMemberRole.deleteMany).toHaveBeenCalledWith({
+      where: {
+        organizationId: 'org',
+        membershipId: 'member',
+        roleId: { notIn: ['individual-role'] },
+      },
+    });
+    expect(tx.userRole.deleteMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org', userId: 'user', roleId: { notIn: ['individual-role'] } },
+    });
+    expect(audit.record).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({
+        resource: 'role',
+        after: { userId: 'user', permissions: ['calendar:create', 'calendar:view'] },
+      }),
+    );
+  });
+  it('rejects unauthorised, portal, administrator, own-account and shared-role mutations', async () => {
+    const { service, tx, auth } = individualFixture();
+    const input = { roleIds: [], individualPermissions: [...individualPermissions] };
+    await expect(service.setUserRoles(actor, 'user', input)).rejects.toMatchObject({ status: 403 });
+    await expect(service.setUserRoles(proprietor, proprietor.userId, input)).rejects.toMatchObject({
+      status: 400,
+    });
+    tx.role.findMany.mockResolvedValueOnce([{ id: 'former-role', key: 'administrator' }]);
+    await expect(service.setUserRoles(proprietor, 'user', input)).rejects.toMatchObject({
+      status: 400,
+    });
+    tx.role.findMany.mockResolvedValueOnce([{ id: 'former-role', key: 'client' }]);
+    await expect(service.setUserRoles(proprietor, 'user', input)).rejects.toMatchObject({
+      status: 400,
+    });
+    tx.role.findMany.mockResolvedValueOnce([{ id: 'private', key: 'individual-someone-else' }]);
+    await expect(
+      service.setUserRoles(proprietor, 'user', { roleIds: ['private'] }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      service.createRole(proprietor, {
+        key: 'individual-reserved',
+        name: 'Reserved',
+        permissions: [],
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      service.createUser(proprietor, {
+        email: 'x@example.test',
+        fullName: 'QA',
+        delivery: 'LINK',
+        roleIds: [],
+        individualPermissions: ['users:manage'],
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(auth.invite).not.toHaveBeenCalled();
+    expect(tx.rolePermission.deleteMany).not.toHaveBeenCalled();
+  });
+  it('refuses to modify a private role that has been assigned to another member', async () => {
+    const { service, tx } = individualFixture();
+    tx.role.findUnique.mockResolvedValue({
+      id: 'individual-role',
+      isSystem: false,
+      permissions: [],
+    });
+    tx.organizationMemberRole.count.mockResolvedValue(1);
+    await expect(
+      service.setUserRoles(proprietor, 'user', {
+        roleIds: [],
+        individualPermissions: [...individualPermissions],
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(tx.rolePermission.deleteMany).not.toHaveBeenCalled();
+  });
+});
+describe('access digest schedule edits', () => {
+  it('preserves the cursor for outstanding accesses while changing times of an enabled digest', async () => {
+    const lastDigestAt = '2026-01-01T00:00:00.000Z';
+    const tx = {
+      $queryRaw: vi.fn(),
+      organization: {
+        findUniqueOrThrow: vi.fn().mockResolvedValue({
+          settings: {
+            accessAlerts: { enabled: true, times: ['09:00'], lastDigestAt },
+            unrelated: true,
+          },
+          timezone: 'America/Sao_Paulo',
+        }),
+        update: vi.fn(),
+      },
+    };
+    const service = new AdminService(
+      { $transaction: vi.fn(async (operation) => operation(tx)) } as never,
+      {} as never,
+      { record: vi.fn() } as never,
+    );
+    await service.updateAccessAlertSettings(actor, { enabled: true, times: ['18:00', '08:00'] });
+    expect(tx.organization.update).toHaveBeenCalledWith({
+      where: { id: 'org' },
+      data: {
+        settings: {
+          unrelated: true,
+          accessAlerts: { enabled: true, times: ['08:00', '18:00'], lastDigestAt },
+        },
+      },
+    });
+  });
+});

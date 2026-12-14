@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-O Lívio concentra a jornada de um escritório jurídico em um sistema multiempresa: aquisição e cadastro do cliente, condução do processo, documentos, compromissos, trabalho interno e recebimento. O backend desta entrega implementa os fluxos reais e mantém dados de demonstração somente no seed de desenvolvimento.
+O Lívio reúne controle de contas, recebíveis, cobranças, negociações, clientes e gestão operacional em um sistema multiempresa. Os recursos jurídicos complementam esses fluxos, com processos, contratos, documentos, assinaturas, compromissos e trabalho interno. O financeiro permite cadastrar cobranças sem processo ou contrato associado; o saldo é apurado pelos lançamentos e alocações, independentemente das etapas do CRM. O backend implementa os fluxos reais e mantém os dados de demonstração separados dos registros reais.
 
 ## Usuários e acesso
 
@@ -13,6 +13,10 @@ O Lívio concentra a jornada de um escritório jurídico em um sistema multiempr
 - **Cliente:** consulta exclusivamente informações publicadas e pertencentes ao seu vínculo.
 
 Permissões são combinações de recurso e ação: `view`, `create`, `update`, `delete`, `export`, `approve` e `manage`. Os papéis iniciais são modelos, não exceções embutidas nos endpoints. Uma organização pode criar papéis adicionais.
+
+O administrador autorizado pode partir do perfil Secretaria e personalizar as permissões diretamente no convite, ou editar as permissões de um profissional já cadastrado. A seleção individual substitui os perfis compartilhados daquele vínculo, não acumula autorizações e não altera outros funcionários. As dependências entre ações e consultas são explícitas e validadas pelo servidor. Operações administrativas exclusivas permanecem protegidas. O acesso a relatórios permite consultar valores financeiros, mesmo sem permissão para Recebíveis.
+
+A tela de equipe exibe o último acesso no fuso da organização. Cada sessão registrada gera um único evento de acesso; uma repetição do registro não altera seu horário original. O administrador configura até cinco horários diários de resumo de acessos da organização. Mudanças de horário de um resumo ativo preservam o cursor de eventos pendentes. Os resumos são destinados aos administradores ativos e não são gerados sem novos acessos. O registro de sessão não representa controle de jornada nem comprova o instante de fechamento do navegador.
 
 ## Fluxos
 

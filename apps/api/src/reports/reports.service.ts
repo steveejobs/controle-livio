@@ -41,7 +41,7 @@ export class ReportsService {
       FROM balances b JOIN clients c ON c.id = b.client_id
       WHERE b.due_date < CURRENT_DATE AND b.balance > 0
         AND b.status NOT IN ('CANCELLED', 'RENEGOTIATED')
-      ORDER BY b.due_date`);
+      ORDER BY b.due_date, b.installment_id`);
     return { basis: 'vencimento', rows: this.normalize(rows) };
   }
 
@@ -194,7 +194,7 @@ export class ReportsService {
           AND r.matter_id IS NOT DISTINCT FROM d.matter_id AND r.currency = d.currency
         LEFT JOIN paid_expenses e ON e.client_id IS NOT DISTINCT FROM d.client_id
           AND e.matter_id IS NOT DISTINCT FROM d.matter_id AND e.currency = d.currency
-       ORDER BY c.display_name, m.reference, d.currency`);
+       ORDER BY c.display_name, m.reference, d.currency, d.client_id, d.matter_id`);
     return { basis: 'caixa_por_cliente_e_processo', rows: this.normalizeExact(rows) };
   }
 
@@ -204,7 +204,7 @@ export class ReportsService {
       SELECT installment_id, receivable_id, client_id, due_date, currency,
              paid::numeric(19,4) AS paid_amount, balance::numeric(19,4) AS remaining_amount
       FROM balances WHERE paid > 0 AND balance > 0 AND status NOT IN ('CANCELLED', 'RENEGOTIATED')
-      ORDER BY due_date`);
+      ORDER BY due_date, installment_id`);
     return { basis: 'pagamentos_alocados', rows: this.normalize(rows) };
   }
 
@@ -232,7 +232,7 @@ export class ReportsService {
         startsAt: true,
         endsAt: true,
       },
-      orderBy: { startsAt: 'desc' },
+      orderBy: [{ startsAt: 'desc' }, { id: 'asc' }],
     });
     return { basis: 'estado_contratual', rows: this.normalize(rows as unknown as Row[]) };
   }
@@ -276,7 +276,7 @@ export class ReportsService {
              MIN(due_date) AS oldest_due_date
       FROM balances b JOIN clients c ON c.id = b.client_id
       WHERE due_date < CURRENT_DATE AND balance > 0 AND b.status NOT IN ('CANCELLED', 'RENEGOTIATED')
-      GROUP BY client_id, c.display_name, b.currency ORDER BY overdue_balance DESC, b.currency`);
+      GROUP BY client_id, c.display_name, b.currency ORDER BY overdue_balance DESC, b.currency, client_id`);
     return { basis: 'vencimento', rows: this.normalize(rows) };
   }
 
@@ -288,8 +288,61 @@ export class ReportsService {
              p.status
       FROM payments p LEFT JOIN payment_allocations pa ON pa.payment_id = p.id
       WHERE p.organization_id = ${actor.organizationId}::uuid
-      GROUP BY p.id ORDER BY p.paid_at DESC`);
+      GROUP BY p.id ORDER BY p.paid_at DESC, p.id DESC`);
     return { basis: 'conciliação_pagamento_alocação', rows: this.normalize(rows) };
+  }
+
+  async page(
+    actor: AuthenticatedActor,
+    report: ReportName,
+    page: number,
+    pageSize: number,
+    range?: ReportRange,
+  ) {
+    const offset = (page - 1) * pageSize;
+    if (report === 'reconciliation') {
+      // Page payment identities before joining the ledger. Export still uses the full report.
+      return this.prisma.$transaction(
+        async (tx) => {
+          const total = await tx.payment.count({ where: { organizationId: actor.organizationId } });
+          const rows = await tx.$queryRaw<Row[]>(Prisma.sql`
+          WITH selected AS (
+            SELECT id, reference, currency, amount, status, paid_at
+            FROM payments
+            WHERE organization_id = ${actor.organizationId}::uuid
+            ORDER BY paid_at DESC, id DESC LIMIT ${pageSize} OFFSET ${offset}
+          )
+          SELECT p.id AS payment_id, p.reference, p.currency, p.amount::numeric(19,4) AS payment_amount,
+            COALESCE(SUM(pa.amount) FILTER (WHERE pa.reversed_at IS NULL), 0)::numeric(19,4) AS allocated_amount,
+            (p.amount - COALESCE(SUM(pa.amount) FILTER (WHERE pa.reversed_at IS NULL), 0))::numeric(19,4) AS unapplied_amount,
+            p.status
+          FROM selected p LEFT JOIN payment_allocations pa
+            ON pa.payment_id = p.id AND pa.organization_id = ${actor.organizationId}::uuid
+          GROUP BY p.id, p.reference, p.currency, p.amount, p.status, p.paid_at
+          ORDER BY p.paid_at DESC, p.id DESC`);
+          return {
+            basis: 'conciliação_pagamento_alocação',
+            rows: this.normalize(rows),
+            total,
+            page,
+            pageSize,
+            pages: Math.ceil(total / pageSize),
+          };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+      );
+    }
+    // Existing calculations remain unchanged; bound transport and browser rendering.
+    const result = await this.run(actor, report, range);
+    const total = result.rows.length;
+    return {
+      ...result,
+      rows: result.rows.slice(offset, offset + pageSize),
+      total,
+      page,
+      pageSize,
+      pages: Math.ceil(total / pageSize),
+    };
   }
 
   async run(actor: AuthenticatedActor, report: ReportName, range?: ReportRange) {

@@ -804,12 +804,7 @@
         "existingScenariosReexecuted": 5,
         "passed": 4,
         "blockedByScanner": 1,
-        "cases": [
-          "Aurora",
-          "Horizonte",
-          "Cedro",
-          "calendar recurrence"
-        ],
+        "cases": ["Aurora", "Horizonte", "Cedro", "calendar recurrence"],
         "fullAcceptance": "BLOCKED"
       },
       "ocr": {
@@ -1372,11 +1367,7 @@
       },
       "runbook": "RELATORIO_BACKUP_RESTORE.md#inicialização-da-bancada-ubuntu-da-candidata-congelada",
       "documentedBashSyntaxBlocks": 5,
-      "readinessProbeCases": [
-        "fragmented PONG",
-        "EOF rejected",
-        "invalid response rejected"
-      ],
+      "readinessProbeCases": ["fragmented PONG", "EOF rejected", "invalid response rejected"],
       "playwrightDiscovered": 24,
       "playwrightExecuted": 0,
       "host": {
@@ -1656,10 +1647,7 @@
         },
         "mockBrowser": {
           "passed": 2,
-          "viewports": [
-            360,
-            1440
-          ],
+          "viewports": [360, 1440],
           "initialMobileNavigationTimeout": true,
           "isolatedRetryTestTimeoutMs": 60000,
           "source": "local-preview-with-simulated-api"
@@ -1735,11 +1723,7 @@
           "approvedRef": null
         },
         "migration": {
-          "reviewed": [
-            "20261201100000",
-            "20261201120000",
-            "20261201130000"
-          ],
+          "reviewed": ["20261201100000", "20261201120000", "20261201130000"],
           "dryRun": "unavailable_no_approved_database",
           "applied": []
         },
@@ -3855,10 +3839,7 @@
         "filesWithHash": 6,
         "fixedFeeInstallments": 2,
         "scannerTimeoutMs": 30000,
-        "originalObserved": [
-          "503 scanner_unavailable",
-          "500 P2028"
-        ]
+        "originalObserved": ["503 scanner_unavailable", "500 P2028"]
       },
       "signatureIsolated": {
         "http": 201,
@@ -4523,16 +4504,7 @@
       "awaitingAfter": 0
     },
     "postgres": {
-      "warmSelectOneMs": [
-        169,
-        168,
-        171,
-        169,
-        170,
-        169,
-        168,
-        168
-      ],
+      "warmSelectOneMs": [169, 168, 171, 169, 170, 169, 168, 168],
       "plans": {
         "dashboard": {
           "planningMs": 1.602,
@@ -4567,13 +4539,7 @@
           "executionMs": 2.157,
           "rowEstimate": 1,
           "returned": 1,
-          "nodeTypes": [
-            "Nested Loop",
-            "Index Scan",
-            "Aggregate",
-            "Seq Scan",
-            "Index Only Scan"
-          ],
+          "nodeTypes": ["Nested Loop", "Index Scan", "Aggregate", "Seq Scan", "Index Only Scan"],
           "indexes": [
             "organization_members_profile_status_idx",
             "organizations_pkey",
@@ -4589,14 +4555,8 @@
           "executionMs": 0.108,
           "rowEstimate": 2,
           "returned": 1,
-          "nodeTypes": [
-            "Limit",
-            "Incremental Sort",
-            "Index Scan"
-          ],
-          "indexes": [
-            "clients_organization_id_display_name_idx"
-          ]
+          "nodeTypes": ["Limit", "Incremental Sort", "Index Scan"],
+          "indexes": ["clients_organization_id_display_name_idx"]
         }
       },
       "migrations": 26,
@@ -5982,11 +5942,7 @@
       "blocked": 2,
       "notExecuted": 16
     },
-    "acceptedThisRun": [
-      "DOC-004",
-      "DOC-005",
-      "CORE-001"
-    ],
+    "acceptedThisRun": ["DOC-004", "DOC-005", "CORE-001"],
     "quality": {
       "format": true,
       "lint": true,
@@ -6015,22 +5971,8 @@
       },
       "coldBefore": 40382,
       "coldAfter": 39429,
-      "sqlBefore": [
-        74,
-        75,
-        79,
-        74,
-        75,
-        79
-      ],
-      "sqlAfter": [
-        68,
-        68,
-        72,
-        68,
-        68,
-        72
-      ],
+      "sqlBefore": [74, 75, 79, 74, 75, 79],
+      "sqlAfter": [68, 68, 72, 68, 68, 72],
       "storageReads": 4,
       "storageWrites": 2,
       "expiringUrl": {
@@ -6209,25 +6151,12 @@
       "A": {
         "total": 22,
         "accepted": 15,
-        "newlyAccepted": [
-          "MAT-003",
-          "MAT-004",
-          "MAT-005",
-          "MAT-006",
-          "MAT-008",
-          "MAT-009"
-        ]
+        "newlyAccepted": ["MAT-003", "MAT-004", "MAT-005", "MAT-006", "MAT-008", "MAT-009"]
       },
       "B": {
         "total": 17,
         "accepted": 12,
-        "newlyAccepted": [
-          "SIG-001",
-          "SIG-002",
-          "SIG-003",
-          "SIG-004",
-          "SIG-005"
-        ]
+        "newlyAccepted": ["SIG-001", "SIG-002", "SIG-003", "SIG-004", "SIG-005"]
       },
       "C": {
         "total": 33,
@@ -6251,17 +6180,12 @@
       "D": {
         "total": 15,
         "accepted": 9,
-        "newlyAccepted": [
-          "NTF-001",
-          "WORK-007"
-        ]
+        "newlyAccepted": ["NTF-001", "WORK-007"]
       },
       "E": {
         "total": 23,
         "accepted": 6,
-        "newlyAccepted": [
-          "ADM-009"
-        ]
+        "newlyAccepted": ["ADM-009"]
       }
     },
     "state": "LOCAL_VERIFIED",
@@ -6605,13 +6529,7 @@
       "B": {
         "total": 17,
         "accepted": 12,
-        "newlyAccepted": [
-          "SIG-001",
-          "SIG-002",
-          "SIG-003",
-          "SIG-004",
-          "SIG-005"
-        ]
+        "newlyAccepted": ["SIG-001", "SIG-002", "SIG-003", "SIG-004", "SIG-005"]
       },
       "C": {
         "total": 33,
@@ -6635,17 +6553,12 @@
       "D": {
         "total": 15,
         "accepted": 9,
-        "newlyAccepted": [
-          "NTF-001",
-          "WORK-007"
-        ]
+        "newlyAccepted": ["NTF-001", "WORK-007"]
       },
       "E": {
         "total": 23,
         "accepted": 6,
-        "newlyAccepted": [
-          "ADM-009"
-        ]
+        "newlyAccepted": ["ADM-009"]
       }
     },
     "rollback": "41d44193119f371a2e1723548dba2b4a55617985",
@@ -6727,40 +6640,19 @@
       "A": {
         "accepted": 18,
         "total": 22,
-        "newThisCycle": [
-          "CLI-008",
-          "MAT-002"
-        ],
-        "remaining": [
-          "CLI-004",
-          "CLI-009",
-          "CLI-010",
-          "MAT-001"
-        ]
+        "newThisCycle": ["CLI-008", "MAT-002"],
+        "remaining": ["CLI-004", "CLI-009", "CLI-010", "MAT-001"]
       },
       "B": {
         "accepted": 15,
         "total": 17,
-        "newThisCycle": [
-          "DOC-001",
-          "DOC-006",
-          "DOC-007"
-        ],
-        "remaining": [
-          "DOC-003",
-          "OCR-001"
-        ]
+        "newThisCycle": ["DOC-001", "DOC-006", "DOC-007"],
+        "remaining": ["DOC-003", "OCR-001"]
       },
       "C": {
         "accepted": 20,
         "total": 33,
-        "newThisCycle": [
-          "FIN-004",
-          "FIN-005",
-          "FIN-012",
-          "OCR-003",
-          "OCR-004"
-        ],
+        "newThisCycle": ["FIN-004", "FIN-005", "FIN-012", "OCR-003", "OCR-004"],
         "remaining": [
           "FIN-001",
           "FIN-008",
@@ -6780,16 +6672,8 @@
       "D": {
         "accepted": 10,
         "total": 15,
-        "newThisCycle": [
-          "WORK-006"
-        ],
-        "remaining": [
-          "NTF-004",
-          "NTF-005",
-          "NTF-007",
-          "WORK-002",
-          "WORK-008"
-        ]
+        "newThisCycle": ["WORK-006"],
+        "remaining": ["NTF-004", "NTF-005", "NTF-007", "WORK-002", "WORK-008"]
       },
       "E": {
         "accepted": 17,
@@ -6807,14 +6691,7 @@
           "POR-005",
           "POR-006"
         ],
-        "remaining": [
-          "ADM-001",
-          "ADM-002",
-          "ADM-007",
-          "AUTH-003",
-          "CORE-002",
-          "POR-001"
-        ]
+        "remaining": ["ADM-001", "ADM-002", "ADM-007", "AUTH-003", "CORE-002", "POR-001"]
       }
     },
     "methods": "browser-real e API localhost com escritórios sintéticos",
@@ -6826,27 +6703,19 @@
     },
     "evidence": {
       "ADM-006": {
-        "files": [
-          "fechamento-nova-jornada-portal.json"
-        ],
+        "files": ["fechamento-nova-jornada-portal.json"],
         "text": "A ação Atualizar permissões padrão criou os perfis oficiais faltantes no escritório sintético B. Comparação prévia demonstrou catálogo completo e perfil administrador idêntico ao padrão. Escritório A inalterado."
       },
       "ADM-012": {
-        "files": [
-          "fechamento-nova-jornada-portal.json"
-        ],
+        "files": ["fechamento-nova-jornada-portal.json"],
         "text": "Convite por LINK criado na Equipe com cliente sintético escolhido. Callback real e definição de senha concluídos; login 200 com clientId esperado, administração 403 e outra organização 401."
       },
       "ADM-003": {
-        "files": [
-          "fechamento-nova-jornada-admin-status.json"
-        ],
+        "files": ["fechamento-nova-jornada-admin-status.json"],
         "text": "Suspensão e reativação pelo controle da UI, estado após recarga, sessão anterior negada após reativação, novo login 200 e mutação estrangeira 404."
       },
       "ADM-004": {
-        "files": [
-          "fechamento-nova-jornada-admin-status.json"
-        ],
+        "files": ["fechamento-nova-jornada-admin-status.json"],
         "text": "Emissão de link da equipe 201, redefinição real via callback Auth, senha anterior rejeitada e novo login mantendo vínculo e estado. Tentativa de recuperação externa 404."
       },
       "POR-006": {
@@ -6857,21 +6726,15 @@
         "text": "Comprovante PNG próprio aceito pelo scanner e upload 201, hash íntegro, estado pendente reaberto e saldo intacto. Portal recebeu 403 na confirmação, duplicidade 409 e estrangeiro 404. Após revisão autorizada, reabertura mostrou CONFIRMED."
       },
       "OCR-003": {
-        "files": [
-          "fechamento-nova-jornada-comprovantes.json"
-        ],
+        "files": ["fechamento-nova-jornada-comprovantes.json"],
         "text": "Scanner real e OCR em imagem recuperaram R$ 33,34, data e referência E2E exatamente. CPF ausente permaneceu vazio. A extração ficou em revisão e não alterou o saldo."
       },
       "OCR-004": {
-        "files": [
-          "fechamento-nova-jornada-comprovantes.json"
-        ],
+        "files": ["fechamento-nova-jornada-comprovantes.json"],
         "text": "Confirmação 201 pela equipe após revisão, uma alocação de 33,3400 e saldo de 66,6600 conferidos por conta independente em PostgreSQL. Replay sem duplicação, duas auditorias, associação e reabertura no portal."
       },
       "WORK-006": {
-        "files": [
-          "fechamento-nova-jornada-comprovantes.json"
-        ],
+        "files": ["fechamento-nova-jornada-comprovantes.json"],
         "text": "O perfil de portal real com vínculo ativo recebeu 403 em internal-notes. Complementa a criação, reabertura e isolamento da nota pela equipe anteriormente comprovados."
       },
       "POR-002": {
@@ -6889,33 +6752,23 @@
         "text": "Saldo próprio de 66,6600 calculado a partir da parcela e da alocação. Outro vínculo do mesmo escritório excluído da consulta e tentativa de comprovante da parcela alheia retornou 404."
       },
       "FIN-005": {
-        "files": [
-          "fechamento-nova-jornada-portal-vinculos.json"
-        ],
+        "files": ["fechamento-nova-jornada-portal-vinculos.json"],
         "text": "Complementa a jornada web de parcelas e saldos. Filtros de cliente e estado verificados na API real, recebível ausente no outro escritório e troca de escopo forçada negada com 401."
       },
       "POR-004": {
-        "files": [
-          "fechamento-nova-jornada-portal-vinculos.json"
-        ],
+        "files": ["fechamento-nova-jornada-portal-vinculos.json"],
         "text": "Mensagem própria exibida após recarga. Mensagem de outro cliente do mesmo escritório não apareceu na interface nem quando a consulta indicou o vínculo alheio."
       },
       "POR-005": {
-        "files": [
-          "fechamento-nova-jornada-portal-vinculos.json"
-        ],
+        "files": ["fechamento-nova-jornada-portal-vinculos.json"],
         "text": "Resposta enviada pela interface do portal 201, autoria e persistência lidas pela equipe e pelo portal após recarga. Publicação em outro vínculo negada com 403."
       },
       "DOC-006": {
-        "files": [
-          "fechamento-nova-jornada-documentos.json"
-        ],
+        "files": ["fechamento-nova-jornada-documentos.json"],
         "text": "Dados do escritório salvos pela UI, reabertos e comparados no banco. Configuração não documental, modelos e outro escritório preservados. Cliente 403 e configuração sintética recomposta."
       },
       "DOC-007": {
-        "files": [
-          "fechamento-nova-jornada-documentos.json"
-        ],
+        "files": ["fechamento-nova-jornada-documentos.json"],
         "text": "Dois modelos salvos pela interface, prévia com exemplos, variável desconhecida 400. Restaurar um preservou o outro e os dados do escritório. Configuração de ensaio recomposta."
       },
       "MAT-002": {
@@ -6934,33 +6787,23 @@
         "text": "Acervo aberto e reaberto no Chromium. API devolveu páginas distintas com o mesmo total e só registros do cliente selecionado. Documento excluído no outro escritório; portal enxergou exclusivamente documentos CLIENT."
       },
       "FIN-012": {
-        "files": [
-          "fechamento-nova-jornada-acervo-e-ajuste.json"
-        ],
+        "files": ["fechamento-nova-jornada-acervo-e-ajuste.json"],
         "text": "Desconto autorizado pela UI 201. Banco registrou aprovação e auditoria. Saldo recalculado e reaberto em 65,0000 a partir de 75,0000 menos 10,0000. Outro escritório 404."
       },
       "ADM-005": {
-        "files": [
-          "fechamento-nova-jornada-admin-complementar.json"
-        ],
+        "files": ["fechamento-nova-jornada-admin-complementar.json"],
         "text": "Perfil criado na UI com uma única permissão, duplicação desabilitada e permissão removida ausente após gravação. Perfil disponível na recarga, ausente em outro escritório e portal 403."
       },
       "FIN-004": {
-        "files": [
-          "fechamento-nova-jornada-audiencia.json"
-        ],
+        "files": ["fechamento-nova-jornada-audiencia.json"],
         "text": "Contrato com audiência cadastrado na interface e reaberto. Banco confirmou audiência, três lembretes IN_APP e auditoria. Audiência no passado 400 e contrato inválido ausente após rollback."
       },
       "ADM-008": {
-        "files": [
-          "fechamento-nova-jornada-horarios.json"
-        ],
+        "files": ["fechamento-nova-jornada-horarios.json"],
         "text": "Horários alterados pela UI e reabertos com fuso do escritório. Rotina permaneceu desativada, horários anteriores recompostos e escopo estrangeiro preservado. Portal 403 e horário duplicado 400."
       },
       "CLI-008": {
-        "files": [
-          "fechamento-nova-jornada-foto.json"
-        ],
+        "files": ["fechamento-nova-jornada-foto.json"],
         "text": "Foto sintética privada enviada pela ficha, reaberta e conferida por SHA-256. Link temporário com TTL de aproximadamente 300 segundos, anônimo 401 e outro escritório 404. Vínculo da foto de ensaio removido pela interface e ausente após recarga."
       }
     },
@@ -7198,41 +7041,19 @@
       "A": {
         "accepted": 19,
         "total": 22,
-        "newThisCycle": [
-          "CLI-008",
-          "MAT-002",
-          "CLI-009"
-        ],
-        "remaining": [
-          "CLI-004",
-          "CLI-010",
-          "MAT-001"
-        ]
+        "newThisCycle": ["CLI-008", "MAT-002", "CLI-009"],
+        "remaining": ["CLI-004", "CLI-010", "MAT-001"]
       },
       "B": {
         "accepted": 15,
         "total": 17,
-        "newThisCycle": [
-          "DOC-001",
-          "DOC-006",
-          "DOC-007"
-        ],
-        "remaining": [
-          "DOC-003",
-          "OCR-001"
-        ]
+        "newThisCycle": ["DOC-001", "DOC-006", "DOC-007"],
+        "remaining": ["DOC-003", "OCR-001"]
       },
       "C": {
         "accepted": 21,
         "total": 33,
-        "newThisCycle": [
-          "FIN-004",
-          "FIN-005",
-          "FIN-012",
-          "OCR-003",
-          "OCR-004",
-          "FIN-001"
-        ],
+        "newThisCycle": ["FIN-004", "FIN-005", "FIN-012", "OCR-003", "OCR-004", "FIN-001"],
         "remaining": [
           "FIN-008",
           "FIN-010",
@@ -7251,16 +7072,8 @@
       "D": {
         "accepted": 10,
         "total": 15,
-        "newThisCycle": [
-          "WORK-006"
-        ],
-        "remaining": [
-          "NTF-004",
-          "NTF-005",
-          "NTF-007",
-          "WORK-002",
-          "WORK-008"
-        ]
+        "newThisCycle": ["WORK-006"],
+        "remaining": ["NTF-004", "NTF-005", "NTF-007", "WORK-002", "WORK-008"]
       },
       "E": {
         "accepted": 20,
@@ -7281,11 +7094,7 @@
           "ADM-001",
           "ADM-002"
         ],
-        "remaining": [
-          "AUTH-003",
-          "CORE-002",
-          "POR-001"
-        ]
+        "remaining": ["AUTH-003", "CORE-002", "POR-001"]
       }
     },
     "activation": {
@@ -7408,11 +7217,7 @@
     },
     "finalInspectionBaseline": {
       "before": 82,
-      "acceptedViaCanonicalEvidence": [
-        "ADM-001",
-        "ADM-002",
-        "FIN-001"
-      ],
+      "acceptedViaCanonicalEvidence": ["ADM-001", "ADM-002", "FIN-001"],
       "acceptance": {
         "total": 110,
         "accepted": 85,
@@ -7600,29 +7405,14 @@
       "A": {
         "accepted": 21,
         "total": 22,
-        "newThisCycle": [
-          "CLI-008",
-          "MAT-002",
-          "CLI-009",
-          "MAT-001",
-          "CLI-004"
-        ],
-        "remaining": [
-          "CLI-010"
-        ]
+        "newThisCycle": ["CLI-008", "MAT-002", "CLI-009", "MAT-001", "CLI-004"],
+        "remaining": ["CLI-010"]
       },
       "B": {
         "accepted": 16,
         "total": 17,
-        "newThisCycle": [
-          "DOC-001",
-          "DOC-006",
-          "DOC-007",
-          "OCR-001"
-        ],
-        "remaining": [
-          "DOC-003"
-        ]
+        "newThisCycle": ["DOC-001", "DOC-006", "DOC-007", "OCR-001"],
+        "remaining": ["DOC-003"]
       },
       "C": {
         "accepted": 30,
@@ -7644,25 +7434,13 @@
           "FIN-011",
           "FIN-016"
         ],
-        "remaining": [
-          "FIN-013",
-          "FIN-018",
-          "REP-006"
-        ]
+        "remaining": ["FIN-013", "FIN-018", "REP-006"]
       },
       "D": {
         "accepted": 11,
         "total": 15,
-        "newThisCycle": [
-          "WORK-006",
-          "WORK-008"
-        ],
-        "remaining": [
-          "NTF-004",
-          "NTF-005",
-          "NTF-007",
-          "WORK-002"
-        ]
+        "newThisCycle": ["WORK-006", "WORK-008"],
+        "remaining": ["NTF-004", "NTF-005", "NTF-007", "WORK-002"]
       },
       "E": {
         "accepted": 20,
@@ -7683,11 +7461,7 @@
           "ADM-001",
           "ADM-002"
         ],
-        "remaining": [
-          "AUTH-003",
-          "CORE-002",
-          "POR-001"
-        ]
+        "remaining": ["AUTH-003", "CORE-002", "POR-001"]
       }
     },
     "initialAcceptance": 82,
@@ -7773,17 +7547,11 @@
     "previewAuthorization": "PENDING_141_PATHS",
     "optionalEvidence": {
       "expenseAndVersion": {
-        "concurrentStatuses": [
-          201,
-          503
-        ],
+        "concurrentStatuses": [201, 503],
         "version": {
           "confirmedConcurrency": false,
           "manual201": true,
-          "concurrent": [
-            201,
-            503
-          ],
+          "concurrent": [201, 503],
           "contiguous": true,
           "allHashes": true,
           "reopened": true,
@@ -7799,10 +7567,7 @@
       "renegotiation": {
         "originalPreserved": true,
         "exactUSD": "103.19",
-        "installments": [
-          "51.59",
-          "51.60"
-        ],
+        "installments": ["51.59", "51.60"],
         "duplicate409": true,
         "foreign404": true,
         "auditOnce": true,
@@ -7933,10 +7698,7 @@
     "lastCapabilitiesBaseline": {
       "activeTree": "41d30bc522036261bb214f5551b42f289428b397",
       "initialAcceptance": 96,
-      "newAccepts": [
-        "CLI-004",
-        "FIN-016"
-      ]
+      "newAccepts": ["CLI-004", "FIN-016"]
     }
   },
   "lastCapabilitiesCandidate": {
@@ -8124,26 +7886,13 @@
       "A": {
         "accepted": 22,
         "total": 22,
-        "newThisCycle": [
-          "CLI-008",
-          "MAT-002",
-          "CLI-009",
-          "MAT-001",
-          "CLI-004",
-          "CLI-010"
-        ],
+        "newThisCycle": ["CLI-008", "MAT-002", "CLI-009", "MAT-001", "CLI-004", "CLI-010"],
         "remaining": []
       },
       "B": {
         "accepted": 17,
         "total": 17,
-        "newThisCycle": [
-          "DOC-001",
-          "DOC-006",
-          "DOC-007",
-          "OCR-001",
-          "DOC-003"
-        ],
+        "newThisCycle": ["DOC-001", "DOC-006", "DOC-007", "OCR-001", "DOC-003"],
         "remaining": []
       },
       "C": {
@@ -8174,16 +7923,8 @@
       "D": {
         "accepted": 12,
         "total": 15,
-        "newThisCycle": [
-          "WORK-006",
-          "WORK-008",
-          "WORK-002"
-        ],
-        "remaining": [
-          "NTF-004",
-          "NTF-005",
-          "NTF-007"
-        ]
+        "newThisCycle": ["WORK-006", "WORK-008", "WORK-002"],
+        "remaining": ["NTF-004", "NTF-005", "NTF-007"]
       },
       "E": {
         "accepted": 21,
@@ -8205,26 +7946,12 @@
           "ADM-002",
           "CORE-002"
         ],
-        "remaining": [
-          "AUTH-003",
-          "POR-001"
-        ]
+        "remaining": ["AUTH-003", "POR-001"]
       }
     },
-    "tests": [
-      441,
-      105,
-      36,
-      22
-    ],
+    "tests": [441, 105, 36, 22],
     "gitleaks": "PASS",
-    "remaining": [
-      "AUTH-003",
-      "NTF-004",
-      "NTF-005",
-      "NTF-007",
-      "POR-001"
-    ],
+    "remaining": ["AUTH-003", "NTF-004", "NTF-005", "NTF-007", "POR-001"],
     "newAccepts": [
       "CLI-004",
       "FIN-016",
@@ -8272,13 +7999,7 @@
   "releaseFinalValidation": {
     "activeTree": "dde532f7bbe791099350fd8c6859fdda7c4902e8",
     "accepted": 105,
-    "remaining": [
-      "AUTH-003",
-      "NTF-004",
-      "NTF-005",
-      "NTF-007",
-      "POR-001"
-    ],
+    "remaining": ["AUTH-003", "NTF-004", "NTF-005", "NTF-007", "POR-001"],
     "freeBytes": 541507584,
     "proposal": {
       "base": "6eedd0f291c7509e225e5305b1ad112c7c3f1cf8",
@@ -8428,9 +8149,7 @@
         "tools/qa/operational-integrity-matrix.mjs",
         "tools/release/verify-environment.test.mjs"
       ],
-      "delta": [
-        "supabase/migrations/20261203100000_client_portal_confidentiality.sql"
-      ],
+      "delta": ["supabase/migrations/20261203100000_client_portal_confidentiality.sql"],
       "blob": "c43d51bd325a5627b3611e6a2c5cee020b56cb06",
       "patchSha256": "1167e45301fac2d4470e7057d6c372ce01cf2e9859340f5d56a16b7a5a3924c8",
       "deltaSha256": "598b8688b731f6f8ec5a260b4b4ffd33876540d1c28099dd9370d5ad79d2935c",
@@ -8818,11 +8537,7 @@
       "partial": 2,
       "notExecuted": 1
     },
-    "remaining": [
-      "AUTH-003",
-      "NTF-004",
-      "POR-001"
-    ],
+    "remaining": ["AUTH-003", "NTF-004", "POR-001"],
     "localPushEvidence": "release-local-proposed-push.json",
     "testedMethodOverlay": true,
     "formatEquivalence": {
@@ -8963,20 +8678,11 @@
       "partial": 2,
       "notExecuted": 1
     },
-    "remaining": [
-      "AUTH-003",
-      "NTF-004",
-      "POR-001"
-    ],
+    "remaining": ["AUTH-003", "NTF-004", "POR-001"],
     "preflight": {
       "complete": true,
       "vitest": 606,
-      "byWorkspace": [
-        443,
-        105,
-        36,
-        22
-      ],
+      "byWorkspace": [443, 105, 36, 22],
       "tools": 173,
       "gates": [
         {
@@ -9150,9 +8856,7 @@
       "files": 570,
       "converted": 562,
       "bytes": 4454960,
-      "devTypeOverlay": [
-        "apps/web/next-env.d.ts"
-      ],
+      "devTypeOverlay": ["apps/web/next-env.d.ts"],
       "matching": true,
       "mismatches": [],
       "localResult": "145-live"
@@ -9808,11 +9512,7 @@
     "acceptance": {
       "accepted": 107,
       "total": 110,
-      "pending": [
-        "NTF-004",
-        "POR-001",
-        "AUTH-003"
-      ]
+      "pending": ["NTF-004", "POR-001", "AUTH-003"]
     },
     "integrity": {
       "tree": "253ec6290384cf267bf6a9b4cf692d25fbcc2981",

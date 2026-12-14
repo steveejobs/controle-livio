@@ -69,6 +69,8 @@ for (const viewport of [
               'clients:delete',
               'contracts:view',
               'contracts:create',
+              'calendar:create',
+              'calendar:view',
               'receivables:view',
               'receivables:create',
               'payments:view',

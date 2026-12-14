@@ -64,7 +64,6 @@ A tree ativa 253ec6290384cf267bf6a9b4cf692d25fbcc2981 passou no Prisma, ESLint, 
 
 A nova candidata passou no TypeScript com verificação de parâmetros e propriedades sem uso, ESLint dirigido e 14 testes de comprovantes. O espaço ficou abaixo da margem de 2 GiB usada para começar a reinstalação e o build integral. A candidata segue inativa e aguarda a revalidação completa. Permanecem 107/110 aceites na versão ativa.
 
-
 ## 3 de dezembro de 2026 · Revalidação da release 1.0
 
 A CLI da Vercel confirmou Hobby na equipe bandeirargabriel-6963s-projects. A leitura efetiva do escopo Preview encontrou o ref compartilhado ioebcdpyrszokdyaoaqv em SUPABASE_PROJECT_REF, CONFIRM_SUPABASE_PROJECT_REF e SUPABASE_URL da API e em NEXT_PUBLIC_SUPABASE_URL da web. A API declara staging. O validador compilado da candidata reprovou esse ref no modo Preview. A publicação requer ref isolado autorizado, plano e orçamento compatíveis e configuração de segredos no gerenciador. A substituição solicitada depende de a versão final atender aos critérios. Preview e Production seguem NO-GO. [Termos da Vercel](https://vercel.com/legal/terms)
@@ -72,7 +71,6 @@ A CLI da Vercel confirmou Hobby na equipe bandeirargabriel-6963s-projects. A lei
 O job de notificações continua no consumidor legado. Última conclusão observada em 2026-12-03T16:54:00.197Z. O reconciliador permanece sem agendamento. As duas intenções antigas continuam com leases vencidos e zero tentativas. DOCUMENT tem objeto e hash observado compatível. VERSION segue sem objeto observado na leitura. Para homologação, executar o diagnóstico no ref isolado com exclusão física desabilitada e medir deduplicação, falha e retomada antes de pedir autorização para o corte do Cron.
 
 O proprietário autorizou somente os três node_modules da tabela existente. A revalidação confirmou bancadas encerradas, lockfiles e fontes presentes, cinco junctions por pacote e ausência de arquivos com hardlinks detectados na medição. O comando exato foi rejeitado pela revisão automática antes de iniciar, com motivo informado blocked by policy. Os três diretórios continuam presentes, com 1,67 GiB estimados de alocação recuperável. A contagem de itens removidos ou arquivados é zero. O repositório mediu 1,33 GiB lógicos e 0,86 GiB alocados, sem seguir junctions. O pós-limpeza e os testes correspondentes seguem sem execução. Espaço livre no momento da medição de 1,60 GiB. O tar congelado de 4,72 MiB, os lockfiles, as regras de ignore e o rollback foram preservados.
-
 
 ## 3 de dezembro de 2026 · Preflight e qualificação local da release
 
@@ -86,7 +84,6 @@ C: com 1,85 GiB livres após a execução. O lote exato de 1,92 GiB em OPERACOES
 
 A soma atual dos mesmos três diretórios é de 1,67 GiB de alocação recuperável estimada após compactação. Por bancada, em ordem na tabela anterior, 569,15 MiB, 570,78 MiB, 570,78 MiB. A soma exclui alvos de junctions e arquivos com hardlinks. Não representa exclusão concluída.
 
-
 ## 3 de dezembro de 2026 · Armazenamento e preservação da release
 
 O volume fixo disponível é C:. Espaço inicial 0,33 GiB e final 2,41 GiB. A compactação NTFS reversível recuperou 2138,70 MiB de alocação medida em seis pastas de cache e 429 arquivos de dependências regeneráveis de bancadas encerradas. Os arquivos das dependências tiveram SHA-256 idêntico antes e depois. As fontes, worktrees registrados e rollbacks foram preservados. O mínimo de 2 GiB para novos builds foi recuperado nesta leitura.
@@ -99,23 +96,21 @@ O artefato `C:\Users\jarde\AppData\Local\LivioBackups\homologacao-2026-12-01-fas
 
 Alternativa local sujeita à autorização do lote exato abaixo. Total estimado 1,92 GiB. Em conjunto com o espaço livre medido, o teto estimado é 4,34 GiB antes de variações do sistema. Remoção só depois de reconfirmar que as bancadas continuam encerradas e que os vínculos apontam para fontes preservadas.
 
-| Caminho exato para aprovação | Espaço alocado | Verificação |
-| --- | ---: | --- |
-| `C:\Users\jarde\AppData\Local\LivioBackups\clean-d08e55e-7c2fe8\node_modules` | 645,84 MiB | Dependências regeneráveis a partir do package-lock.json do checkout. Bancada encerrada. Cinco vínculos npm excluídos da soma. Os alvos dos vínculos ficam preservados. |
-| `C:\Users\jarde\AppData\Local\LivioBackups\release-emissao-01a11ba-qa\node_modules` | 661,93 MiB | Dependências regeneráveis a partir do package-lock.json do checkout. Bancada encerrada. Cinco vínculos npm excluídos da soma. Os alvos dos vínculos ficam preservados. |
-| `C:\Users\jarde\AppData\Local\LivioBackups\release-pipeline-41d4419-pnpjvz\node_modules` | 661,93 MiB | Dependências regeneráveis a partir do package-lock.json do checkout. Bancada encerrada. Cinco vínculos npm excluídos da soma. Os alvos dos vínculos ficam preservados. |
+| Caminho exato para aprovação                                                             | Espaço alocado | Verificação                                                                                                                                                            |
+| ---------------------------------------------------------------------------------------- | -------------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `C:\Users\jarde\AppData\Local\LivioBackups\clean-d08e55e-7c2fe8\node_modules`            |     645,84 MiB | Dependências regeneráveis a partir do package-lock.json do checkout. Bancada encerrada. Cinco vínculos npm excluídos da soma. Os alvos dos vínculos ficam preservados. |
+| `C:\Users\jarde\AppData\Local\LivioBackups\release-emissao-01a11ba-qa\node_modules`      |     661,93 MiB | Dependências regeneráveis a partir do package-lock.json do checkout. Bancada encerrada. Cinco vínculos npm excluídos da soma. Os alvos dos vínculos ficam preservados. |
+| `C:\Users\jarde\AppData\Local\LivioBackups\release-pipeline-41d4419-pnpjvz\node_modules` |     661,93 MiB | Dependências regeneráveis a partir do package-lock.json do checkout. Bancada encerrada. Cinco vínculos npm excluídos da soma. Os alvos dos vínculos ficam preservados. |
 
 Os caminhos exatos de arquivos idênticos e componentes medidos estão nas evidências privadas `release-disk-inventory.json` e `release-disk-exact-targets.json`. Os hashes e caminhos exatos da compactação estão em `release-disk-compaction-archived.json`. Nenhum item foi excluído ou transferido.
 
 A leitura atual confirmou 26 migrations e 73 objetos originais. O Cron ativo de notificações registrou conclusão em 2026-12-03T14:13:00.273Z e continua no consumidor anterior segundo a configuração já observada. As duas intenções vencidas seguem com lease expirada e zero tentativas. A intenção DOCUMENT tem objeto e hash coincidente. Nenhum objeto foi observado para VERSION. Restore, RPO e RTO aguardam ensaio autorizado.
-
 
 ## 3 de dezembro de 2026 · Seguimento da release 1.0
 
 O Cron de notificações segue na API anterior. A leitura atual confirmou 26 migrations, 73 objetos originais e conclusão observada em 2026-12-03T09:58:00.211Z. Persistem duas intenções com lease vencido e zero tentativas. A ausência de agendamento de recuperação e as flags desativadas explicam a falta de despachos observada. A rota assinada atual executa reconciliação quando habilitada. O dry-run interno é somente leitura e deve ser qualificado separadamente. Para homologar, usar o destino de teste, manter exclusão física desligada, verificar o resultado na caixa interna, a execução em cron.job_run_details, a deduplicação de horários, a falha e o próximo horário. A troca do Cron exige API isolada homologada, uma única rota ativa, janela e autorização específica.
 
 RPO, RTO e restore operacional continuam pendentes de executor descartável autorizado. Nenhuma migration, alteração de Cron ou remoção de Storage foi executada.
-
 
 ## 2 de dezembro de 2026 · Portal, comprovantes e fechamento das pendências
 
@@ -132,7 +127,6 @@ Duas intenções vencidas seguem com lease expirada e zero tentativas. A intenç
 A transição do Cron mantém um único destino ativo. A candidata precisa estar hospedada e homologada antes de trocar o destino. O executor existente é a referência para validar autenticação, leases, limites, idempotência e repetição do job em modo diagnóstico. A validação do dispatch e do restore aguarda infraestrutura descartável autorizada.
 
 O HTTP 500 de recebível teve request ID 168b9df6-dc94-4a34-ae86-59f3af32186b. O reteste preservou o contrato já gravado e concluiu o recebível e o pagamento USD. A causa do primeiro 500, a do HTTP 500 inicial do OCR e a do Prisma P2028 permanecem inconclusivas. A correlação registra rota sanitizada, status e request ID; duração da transação e espera por conexão individual ficaram sem medição nesses erros.
-
 
 ## 2 de dezembro de 2026 · Recuperação e revisão do agendamento
 
