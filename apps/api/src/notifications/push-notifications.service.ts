@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { Prisma } from '@livio/db';
 import type { ApiEnvironment, AuthenticatedActor } from '@livio/shared';
 import webPush from 'web-push';
 import { PrismaService } from '../prisma/prisma.service';
@@ -10,6 +11,46 @@ export type PushPresentation = {
   title: string;
   body: string;
 };
+
+export function pushRecipientScope(
+  organizationId: string,
+  userIds: readonly string[],
+): Prisma.WebPushSubscriptionWhereInput {
+  return {
+    organizationId,
+    userId: { in: [...new Set(userIds)] },
+    organization: { status: 'ACTIVE' },
+    user: {
+      organizationId,
+      status: 'ACTIVE',
+      deletedAt: null,
+      membership: {
+        is: {
+          organizationId,
+          status: 'ACTIVE',
+          roles: {
+            some: {
+              organizationId,
+              role: {
+                organizationId,
+                permissions: {
+                  some: {
+                    organizationId,
+                    permission: {
+                      organizationId,
+                      resource: 'notifications',
+                      action: 'update',
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+}
 
 @Injectable()
 export class PushNotificationsService {
@@ -89,7 +130,7 @@ export class PushNotificationsService {
       if (!vapid || !userIds.length) return { sent: 0 };
 
       const subscriptions = await this.prisma.webPushSubscription.findMany({
-        where: { organizationId, userId: { in: [...new Set(userIds)] } },
+        where: pushRecipientScope(organizationId, userIds),
         select: {
           id: true,
           organizationId: true,

@@ -6,7 +6,9 @@ import {
   sdkDenialProven,
   sdkWriteBarrier,
 } from '../qa/sdk-storage-proof.mjs';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { verifyPushRecipientAuthorization } from '../qa/push-recipient-proof.mjs';
 import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { sanitizeProviderPayload } from '../qa/storage-authorization-proof.mjs';
@@ -155,6 +157,47 @@ if (
   throw new Error('Metadata fixtures require disposable loopback PostgreSQL');
 const database = new PrismaClient();
 try {
+  // The compiled production query is exercised against real migrated PostgreSQL.
+  // No Web Push provider is contacted and every synthetic mutation is rolled back.
+  if (
+    process.env.RUNNER_OS !== 'Linux' ||
+    !process.env.RUNNER_TEMP ||
+    new URL(process.env.DATABASE_URL).port !== '54322' ||
+    existsSync(resolve('supabase/.temp/project-ref')) ||
+    existsSync(resolve('.env'))
+  ) {
+    throw new Error('Push recipient proof requires the unlinked disposable CI database');
+  }
+  const pushProof = {
+    scope: 'DISPOSABLE_POSTGRESQL_COMPILED_PUSH_RECIPIENT_QUERY_NO_PROVIDER',
+    status: 'FAIL',
+    rollbackVerified: false,
+    cases: [],
+  };
+  const pushEvidenceDir = resolve(
+    process.env.RUNNER_TEMP,
+    'livio-integrated-artifacts/workflow-stages',
+  );
+  mkdirSync(pushEvidenceDir, { recursive: true });
+  const savePushProof = () =>
+    writeFileSync(
+      resolve(pushEvidenceDir, 'push-recipient-authorization.json'),
+      JSON.stringify(pushProof, null, 2) + '\n',
+    );
+  savePushProof();
+  const { pushRecipientScope } = createRequire(import.meta.url)(
+    '../../apps/api/dist/notifications/push-notifications.service.js',
+  );
+  await verifyPushRecipientAuthorization({
+    database,
+    recipientScope: pushRecipientScope,
+    primary: { organizationId: orgA, userId: 'a1000000-0000-4000-8000-000000000001' },
+    foreign: { organizationId: orgB, userId: 'b1000000-0000-4000-8000-000000000001' },
+    report: pushProof,
+    save: savePushProof,
+  });
+  console.log('Push recipient authorization and fixture rollback passed.');
+
   const documentId = crypto.randomUUID();
   const versionId = crypto.randomUUID();
   const documentInsert = await lawyerA.from('documents').insert({

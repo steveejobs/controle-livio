@@ -126,12 +126,64 @@ describe('PushNotificationsService', () => {
       }),
     ).resolves.toEqual({ sent: 1 });
     expect(findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { organizationId: 'org-a', userId: { in: ['user-a'] } } }),
+      expect.objectContaining({
+        where: expect.objectContaining({ organizationId: 'org-a', userId: { in: ['user-a'] } }),
+      }),
     );
     const payload = JSON.parse(vi.mocked(webPush.sendNotification).mock.calls[0]![1]!) as {
       body: string;
     };
     expect(payload.body).not.toContain('CPF');
+  });
+
+  it('rechecks active membership and current notification authorization before querying devices', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const service = serviceWith({ webPushSubscription: { findMany } });
+    await expect(
+      service.notifyUsers('org-a', ['user-a'], {
+        title: 'Aviso',
+        body: 'Abra o Lívio.',
+      }),
+    ).resolves.toEqual({ sent: 0 });
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          organizationId: 'org-a',
+          userId: { in: ['user-a'] },
+          organization: { status: 'ACTIVE' },
+          user: {
+            organizationId: 'org-a',
+            status: 'ACTIVE',
+            deletedAt: null,
+            membership: {
+              is: {
+                organizationId: 'org-a',
+                status: 'ACTIVE',
+                roles: {
+                  some: {
+                    organizationId: 'org-a',
+                    role: {
+                      organizationId: 'org-a',
+                      permissions: {
+                        some: {
+                          organizationId: 'org-a',
+                          permission: {
+                            organizationId: 'org-a',
+                            resource: 'notifications',
+                            action: 'update',
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      }),
+    );
+    expect(webPush.sendNotification).not.toHaveBeenCalled();
   });
 
   it('removes expired endpoints and contains push-provider failures', async () => {

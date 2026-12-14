@@ -428,6 +428,10 @@ export async function runClientScopeIntegrity({
       where: { id: multi.memberId },
       data: { clientId: client.id },
     });
+    // Removing/rebinding the client advances the session cutoff. The old JWT must stay denied.
+    c.reboundOldSessionDenied = await verify(multi, 'denied');
+    const rebound = { ...multi, token: await multi.signIn() };
+    c.reboundFreshScope = await verify(rebound, 'client');
     const foreignRole = await db.role.findUniqueOrThrow({
       where: { organizationId_key: { organizationId: foreign.org, key: 'lawyer' } },
     });
@@ -447,14 +451,14 @@ export async function runClientScopeIntegrity({
     c.foreignRoleFixtureCreated = foreignRoleFixtureCreated;
     if (foreignRoleFixtureCreated) {
       try {
-        c.foreignRoleDenied = await verify(multi, 'denied');
+        c.foreignRoleDenied = await verify(rebound, 'denied');
       } finally {
         await db.organizationMemberRole.deleteMany({
           where: { membershipId: multi.memberId, roleId: foreignRole.id },
         });
       }
     }
-    c.recoveredBoundScope = await verify(multi, 'client');
+    c.recoveredBoundScope = await verify(rebound, 'client');
   });
   await run('SCOPE54-NO-ACTIVE-MEMBERSHIP', async (c) => {
     const archived = await actor(owner.org, 'client', client.id);

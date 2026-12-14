@@ -424,14 +424,17 @@ export async function runOperationalMatrix({
     'delinquent-clients',
     'reconciliation',
   ];
+  // The primary office deliberately owns a receivable from the individual-permission probe.
+  // Keep the empty-ledger test on the independently created foreign office.
+  const reportOwner = foreign;
   const range = '?from=2035-01-01&to=2035-12-31&groupBy=day';
   for (const report of reports)
     await check('OPS-REPORT-' + report.toUpperCase(), async () => {
-      const result = expectStatus(await request(owner, '/reports/' + report + range), 200);
+      const result = expectStatus(await request(reportOwner, '/reports/' + report + range), 200);
       assert(Array.isArray(result.rows));
       assert.equal(result.rows.length, 0, 'Fresh operational tenant has no financial ledger');
       const csv = expectStatus(
-        await request(owner, '/reports/' + report + '/export.csv' + range),
+        await request(reportOwner, '/reports/' + report + '/export.csv' + range),
         200,
       );
       assert.equal(typeof csv, 'string');

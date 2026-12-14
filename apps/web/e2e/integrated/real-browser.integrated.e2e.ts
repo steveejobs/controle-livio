@@ -1,3 +1,4 @@
+import { waitForAuthenticatedShell } from '../support/authenticated-shell';
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -920,7 +921,7 @@ async function login(page: Page, email: string, onSubmit?: () => void) {
   await page.getByRole('textbox', { name: 'Senha' }).fill(localPassword);
   await page.getByRole('button', { name: 'Entrar no sistema' }).click();
   onSubmit?.();
-  await page.locator('#primary-navigation').waitFor({ state: 'visible' });
+  await waitForAuthenticatedShell(page);
 }
 
 async function navigateTo(page: Page, name: string | RegExp) {

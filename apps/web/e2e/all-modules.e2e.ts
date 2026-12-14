@@ -1,3 +1,4 @@
+import { waitForAuthenticatedShell } from './support/authenticated-shell';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -381,6 +382,7 @@ for (const viewport of [
     page.on('pageerror', (error) => browserErrors.push(error.message));
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Visão geral' })).toBeVisible();
+    await waitForAuthenticatedShell(page);
     if (viewport.width === 360) await page.getByRole('button', { name: 'Abrir navegação' }).click();
     const nav = page.locator('#primary-navigation');
     const labels = await nav.getByRole('button').allTextContents();

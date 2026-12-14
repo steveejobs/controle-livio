@@ -279,6 +279,7 @@ import {
 } from './document-storage-matrix.mjs';
 import { runClientScopeIntegrity } from './client-scope-integrity.mjs';
 import {
+  actorSqlClaims,
   diagnoseStorageAttempt,
   planDeniesEveryRow,
   restrictiveBucketBoundary,
@@ -293,6 +294,25 @@ const { initialRolePermissions } = require('@livio/shared');
 const yaml = require('js-yaml');
 const file = 'supabase/migrations/20261112120000_document_storage_api_write_boundary.sql';
 const sql = readFileSync(file, 'utf8');
+test('SQL Storage proof preserves the real session claim and rejects incomplete or mismatched identities', () => {
+  const profileId = 'a1000000-0000-4000-8000-000000000001';
+  const sessionId = 'b1000000-0000-4000-8000-000000000001';
+  const claims = { role: 'authenticated', sub: profileId, session_id: sessionId };
+  const token = (value) =>
+    'synthetic.' + Buffer.from(JSON.stringify(value)).toString('base64url') + '.signature';
+  assert.deepEqual(actorSqlClaims(null), { role: 'anon' });
+  assert.deepEqual(actorSqlClaims({ profileId, token: token(claims) }), claims);
+  for (const invalid of [
+    { ...claims, session_id: undefined },
+    { ...claims, session_id: 'not-a-session' },
+    { ...claims, role: 'service_role' },
+    { ...claims, sub: 'other-profile' },
+  ]) {
+    assert.throws(() => actorSqlClaims({ profileId, token: token(invalid) }));
+  }
+  assert.throws(() => actorSqlClaims({ profileId, token: 'malformed' }));
+});
+
 test('effective SQL proof refuses ownership, BYPASSRLS, privileged SET, wrong identity and disabled RLS', () => {
   const identity = { profileId: 'synthetic-profile' };
   const session = {

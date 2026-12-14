@@ -143,6 +143,30 @@ export async function inspectStorageCatalog(env, db) {
   return { image, imageId, sdk, policies, relation, columns, roles, memberships, functions };
 }
 
+// The caller has already authenticated this token with the disposable Auth
+// provider. Preserve the session identifier when replaying claims in a
+// transaction-local SQL diagnostic; never fabricate a new session.
+export function actorSqlClaims(identity) {
+  if (!identity) return { role: 'anon' };
+  const parts = typeof identity.token === 'string' ? identity.token.split('.') : [];
+  if (parts.length !== 3) throw new Error('SQL actor proof requires a real Auth JWT');
+  let claims;
+  try {
+    claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  } catch {
+    throw new Error('SQL actor proof requires valid Auth claims');
+  }
+  if (
+    claims?.role !== 'authenticated' ||
+    claims.sub !== identity.profileId ||
+    typeof claims.session_id !== 'string' ||
+    !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(claims.session_id)
+  ) {
+    throw new Error('SQL actor proof requires the matching authenticated session');
+  }
+  return { role: 'authenticated', sub: claims.sub, session_id: claims.session_id };
+}
+
 export async function inspectActorStorage(env, db, identity, bucket, key, catalog) {
   validateIdentityEnvironment(env, process.cwd());
   const role = identity ? 'authenticated' : 'anon';
@@ -151,7 +175,7 @@ export async function inspectActorStorage(env, db, identity, bucket, key, catalo
       await tx.$executeRawUnsafe(identity ? 'SET LOCAL ROLE authenticated' : 'SET LOCAL ROLE anon');
       await tx.$queryRawUnsafe(
         "SELECT set_config('request.jwt.claims',$1,true)",
-        JSON.stringify({ role, ...(identity ? { sub: identity.profileId } : {}) }),
+        JSON.stringify(actorSqlClaims(identity)),
       );
       const [session] = await tx.$queryRawUnsafe(
         "SELECT current_user::text AS role,auth.uid()::text AS profile_id,r.rolsuper,r.rolbypassrls,(pg_has_role(current_user,c.relowner,'USAGE') OR pg_has_role(current_user,c.relowner,'SET')) AS owns_table,c.relrowsecurity,has_table_privilege(current_user,c.oid,'SELECT') AS can_select,has_table_privilege(current_user,c.oid,'INSERT') AS can_insert,has_table_privilege(current_user,c.oid,'UPDATE') AS can_update,has_table_privilege(current_user,c.oid,'DELETE') AS can_delete,EXISTS (SELECT 1 FROM pg_roles privileged WHERE (privileged.rolsuper OR privileged.rolbypassrls) AND pg_has_role(current_user,privileged.oid,'SET')) AS can_assume_privileged FROM pg_roles r CROSS JOIN pg_class c WHERE r.rolname=current_user AND c.oid='storage.objects'::regclass",
@@ -249,10 +273,7 @@ export async function inspectActorDocument(db, identity, documentId, organizatio
       await tx.$executeRawUnsafe(identity ? 'SET LOCAL ROLE authenticated' : 'SET LOCAL ROLE anon');
       await tx.$queryRawUnsafe(
         "SELECT set_config('request.jwt.claims',$1,true)",
-        JSON.stringify({
-          role: identity ? 'authenticated' : 'anon',
-          ...(identity ? { sub: identity.profileId } : {}),
-        }),
+        JSON.stringify(actorSqlClaims(identity)),
       );
       const [session] = await tx.$queryRawUnsafe(
         "SELECT current_user::text AS role,auth.uid()::text AS profile_id,r.rolsuper,r.rolbypassrls,(pg_has_role(current_user,c.relowner,'USAGE') OR pg_has_role(current_user,c.relowner,'SET')) AS owns_table,c.relrowsecurity,c.relforcerowsecurity,pg_get_userbyid(c.relowner) AS owner,c.relacl::text AS acl,has_table_privilege(current_user,c.oid,'SELECT') AS can_select,has_table_privilege(current_user,c.oid,'UPDATE') AS can_update,has_column_privilege(current_user,c.oid,'client_id','UPDATE') AS can_update_client,EXISTS (SELECT 1 FROM pg_roles privileged WHERE (privileged.rolsuper OR privileged.rolbypassrls) AND pg_has_role(current_user,privileged.oid,'SET')) AS can_assume_privileged FROM pg_roles r CROSS JOIN pg_class c WHERE r.rolname=current_user AND c.oid='public.documents'::regclass",

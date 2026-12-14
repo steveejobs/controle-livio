@@ -1,5 +1,29 @@
 # Contexto do projeto Lívio
 
+## Correção das causas de reprovação da CI integrada (14/12/2026)
+
+A execução 49218081874 do commit f194790 encerrou com 5/6 jobs aprovados. O diagnóstico preservou a evidência após a etapa de jornadas atingir o orçamento de 44 minutos. O build integrado, Auth/RLS/Storage inicial, captura SMTP local, modos de falha do scanner e verificação dos recibos passaram. A matriz de identidade aprovou 39/45 casos, incluindo permissões individuais da equipe. POR-001 passou nas oito provas da política aplicada no ambiente descartável, não no banco hospedado. A matriz de Storage registrou 60 provas aprovadas, quatro inconclusivas e oito operações de cópia para destino existente não suportadas pelo controle do provedor; não converter essas oito em aprovações.
+
+As capturas dos testes com timeout mostraram o painel autenticado em 360 px, mas o auxiliar de login esperava a barra lateral visível, que o CSS oculta intencionalmente no celular. O novo auxiliar distingue a barra lateral visível no desktop do menu fechado e acessível no celular. Foi também incorporado ao teste de todos os módulos. Os quatro testes de relatórios esperavam uma organização vazia após a criação de um recebível no teste de permissões: agora o controle de relatório vazio utiliza a organização independente, enquanto a negativa de autorização do portal é preservada. O teste de alteração de vínculo de cliente passa a exigir a negativa do JWT antigo, obter uma sessão nova e então testar a presença e remoção do papel estrangeiro. A prova SQL de Storage e documentos preserva o session_id da sessão Auth validada, antes omitido, sem alterar a classificação das negativas, políticas, grants ou dados de negócio.
+
+Validação dirigida: 99/99 testes de ferramentas aplicáveis aprovados (um teste Linux exclusivo não executado no Windows); quatro provas Chromium do auxiliar com CSS real e interface sintética em 360, 768, 901 e 1440 px. Lint e formatação dos arquivos alterados aprovados. A regressão de 471 testes da API e as oito provas locais de destinatários pertencem à revisão anterior com os mesmos arquivos de runtime. A tentativa adicional de emissão integral da API com heap Node limitado a 512 MB atingiu esse limite no laptop; não se registrou build local aprovado nessa tentativa. A CI integral do novo conjunto ainda é obrigatória. Sem alteração em produção, merge ou migration remota.
+
+## Prova permanente da autorização de notificações (14/12/2026)
+
+A regressão integral da API na revisão local de autorização de notificações aprovou 471/471 testes em 57 arquivos. A revisão mantém a consulta de destinatários restrita a usuários, organizações, vínculos e permissões ativos.
+
+O teste de isolamento Supabase passou a invocar a consulta compilada de destinatários em uma transação sintética com rollback obrigatório, sem chamar o provedor de push. O helper verifica dois controles positivos em organizações distintas, suspensão e reativação de vínculo, revogação e restauração de permissão, organização arquivada e reversão das inscrições de teste. O relatório incremental será preservado em workflow-stages/push-recipient-authorization.json.
+
+O helper efetivamente incluído foi exercitado em PostgreSQL nativo 17 descartável, com relações sintéticas mínimas: 8/8 provas aprovadas, rollback confirmado e cluster encerrado. Syntax check, lint e formatação dos arquivos alterados passaram. A execução completa da integração no Supabase migrado ainda depende da CI da nova revisão. Esta prova não comprova entrega externa, nem autoriza publicar, alterar banco hospedado ou realizar merge. A revisão em curso no GitHub é independente destes arquivos locais.
+
+## Revisão isolada de autorização de notificações push (14/12/2026)
+
+Base `f194790`. A consulta anterior selecionava inscrições por organização e usuário, sem verificar a elegibilidade atual do vínculo e suas permissões. A correção revalida o estado da organização, do usuário, do vínculo e a autorização canônica de notificações no momento da seleção dos destinatários. Não altera os horários do agendador nem confirma entrega por provedor externo.
+
+Validação: reprodução dirigida da falha antes da correção; 29/29 testes de notificações; 8/8 provas com Prisma e PostgreSQL 17 descartável, incluindo suspensão, revogação e isolamento; 162/162 testes em 16 arquivos de regressão relacionada (inclui os testes de notificações); typecheck da API, lint e formatação dirigidos aprovados. O PostgreSQL usa relações sintéticas mínimas e não comprova Auth hospedado ou entrega externa. Os resultados pertencem à revisão local, não ao commit em execução na CI.
+
+A revisão permanece isolada enquanto o job supabase-isolation de f194790 está em execução. Nenhum push, merge, publicação, migration remota ou alteração de dados hospedados foi realizado. Permanecem os gates POR-001, AUTH-003, NTF-004, jornada comercial e CI da revisão corrigida. A integração e publicação são controladas pelo proprietário.
+
 ## Fechamento do diagnóstico de homologação integrada (14/12/2026, revisão isolada)
 
 O job supabase-isolation 151389741426 da execução 49210779048, candidata 0abb12c, terminou cancelled após 55m01s. Auth/RLS/Storage e captura SMTP local constam como etapas concluídas com sucesso; o job não publicou os relatórios das jornadas, e a API de logs não disponibilizou saída final. Não atribuir o cancelamento a um módulo específico. A execução verde 45092197197 de novembro completou a etapa integrada em 5m50s; os dois runs recentes 47958963011 e 47910925732 também foram cancelados, sem conclusão da etapa. Seis arquivos de jornadas foram adicionados/modificados desde a base verde.
